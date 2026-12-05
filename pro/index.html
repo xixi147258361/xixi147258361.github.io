@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>生日快乐 🎂</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#050510; font-family:"Microsoft YaHei", sans-serif; }
+
+  /* ---------- G8 引线加载仪式 ---------- */
+  #fuse-scene {
+    position:fixed; inset:0; z-index:300;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:26px;
+    background:radial-gradient(ellipse at center, #14102e 0%, #050510 75%);
+    transition:opacity .7s ease;
+  }
+  #fuse-scene.done { opacity:0; pointer-events:none; }
+  .fuse-track { position:relative; width:min(70vw,520px); height:6px; border-radius:3px; background:rgba(255,255,255,.08); overflow:visible; }
+  .fuse-line { position:absolute; inset:0; border-radius:3px; background:linear-gradient(90deg,#5a4a7a,#7a5a9a); }
+  .fuse-burn { position:absolute; top:-1px; left:0; width:8px; height:8px; border-radius:50%;
+    background:radial-gradient(circle,#fff6c8,#ff9e3f 60%,transparent);
+    box-shadow:0 0 18px 6px rgba(255,170,60,.8); animation:fuseRun 2.2s linear forwards; }
+  @keyframes fuseRun { from{left:0} to{left:calc(100% - 8px)} }
+  .fuse-spark { position:absolute; top:-14px; left:0; font-size:20px; animation:fuseRun 2.2s linear forwards; }
+  #fuse-scene h2 { color:#ffe4f2; letter-spacing:4px; font-size:18px; text-shadow:0 0 18px rgba(255,150,200,.5); }
+
+  /* ---------- 生日密码验证页 ---------- */
+  #gate {
+    position:fixed; inset:0; z-index:200;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at center, #1c1440 0%, #050510 75%);
+    transition:opacity .9s ease;
+  }
+  #gate.fade { opacity:0; pointer-events:none; }
+  .lock-icon { font-size:56px; margin-bottom:20px; animation:floaty 3s ease-in-out infinite; filter:drop-shadow(0 0 16px rgba(255,150,200,.6)); }
+  #gate h1 { color:#ffe4f2; font-size:24px; letter-spacing:3px; text-align:center; }
+  #gate .sub { color:#9d8bb5; font-size:14px; margin-top:10px; letter-spacing:1px; text-align:center; }
+  .pin-box { display:flex; gap:14px; margin-top:34px; }
+  .pin-digit {
+    width:56px; height:72px; border-radius:12px;
+    border:1.5px solid rgba(255,160,210,.4);
+    background:rgba(30,18,55,.6); backdrop-filter:blur(6px);
+    color:#fff; font-size:34px; font-weight:bold; text-align:center;
+    caret-color:#ff9ecb; outline:none; transition:border-color .2s, box-shadow .2s, transform .15s;
+  }
+  .pin-digit:focus { border-color:#ff9ecb; box-shadow:0 0 16px rgba(255,158,203,.5); }
+  .pin-digit.filled { border-color:#ffd166; }
+  .pin-digit.shake { animation:shakeX .4s; }
+  @keyframes shakeX { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-9px)} 40%,80%{transform:translateX(9px)} }
+  #gate-btn {
+    margin-top:34px; padding:13px 44px; border:1px solid rgba(255,140,200,.5); border-radius:26px;
+    background:linear-gradient(135deg,#ff8fbf,#f97bb0); color:#fff; font-size:16px; letter-spacing:2px;
+    cursor:pointer; transition:all .25s; box-shadow:0 6px 22px rgba(255,110,170,.4);
+  }
+  #gate-btn:hover { transform:translateY(-2px); box-shadow:0 10px 28px rgba(255,110,170,.55); }
+  #gate-hint { margin-top:18px; min-height:22px; font-size:14px; letter-spacing:1px; color:#ff9ecb; opacity:0; transition:opacity .3s; }
+  #gate-hint.show { opacity:1; }
+  #gate-hint.ok { color:#7dffb0; }
+
+  /* ---------- 开场信封页 ---------- */
+  #intro {
+    position:fixed; inset:0; z-index:100;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background:radial-gradient(ellipse at center, #1a1a3e 0%, #050510 70%);
+    transition:opacity 1.2s ease;
+  }
+  #intro.fade { opacity:0; pointer-events:none; }
+  #intro h1 { color:#ffd1e8; margin-top:52px; font-size:30px; letter-spacing:4px; text-shadow:0 0 24px rgba(255,150,200,.7); }
+  #intro p { color:#9d8bb5; margin-top:14px; font-size:15px; letter-spacing:2px; animation:blink 2.2s ease-in-out infinite; }
+  @keyframes blink { 0%,100%{opacity:.5} 50%{opacity:1} }
+
+  /* ---------- 大信封（纯CSS立体） ---------- */
+  .envelope-stage { perspective:1200px; }
+  .envelope {
+    width:min(46vw,360px); height:min(31vw,240px);
+    position:relative; cursor:pointer;
+    background:linear-gradient(160deg,#ffb3d4 0%,#ff8fbf 45%,#f97bb0 100%);
+    border-radius:10px;
+    box-shadow:0 24px 60px rgba(255,110,170,.35), 0 4px 18px rgba(0,0,0,.4);
+    animation:floaty 3.2s ease-in-out infinite;
+    transform-style:preserve-3d;
+    transition:filter .4s;
+  }
+  .envelope:hover { filter:brightness(1.12); }
+  @keyframes floaty { 0%,100%{transform:translateY(0) rotateX(6deg)} 50%{transform:translateY(-14px) rotateX(9deg)} }
+  .envelope.open { animation:none; transform:translateY(0) rotateX(6deg); }
+
+  .envelope::after {
+    content:''; position:absolute; inset:0; border-radius:10px; opacity:.14; pointer-events:none;
+    background-image:repeating-linear-gradient(45deg,#fff 0 2px,transparent 2px 22px),
+                     repeating-linear-gradient(-45deg,#fff 0 2px,transparent 2px 22px);
+  }
+  .envelope-inner { position:absolute; inset:0; border-radius:10px; overflow:hidden; z-index:1; }
+  .letter-sheet {
+    position:absolute; left:8%; right:8%; top:22%; bottom:8%;
+    background:linear-gradient(180deg,#fffdf5,#ffeef5);
+    border-radius:6px; box-shadow:0 6px 20px rgba(0,0,0,.25);
+    display:flex; align-items:center; justify-content:center;
+    transform:translateY(30px); transition:transform .8s cubic-bezier(.22,1.2,.36,1) .25s;
+  }
+  .letter-sheet span { font-size:clamp(18px,3.4vw,26px); color:#d1608f; letter-spacing:2px; }
+  .envelope.open .letter-sheet { transform:translateY(-58%) scale(1.06); }
+
+  .envelope-flap {
+    position:absolute; top:0; left:0; right:0; height:60%; z-index:3;
+    background:linear-gradient(180deg,#ff9ecb,#f97bb0);
+    clip-path:polygon(0 0,100% 0,50% 100%);
+    transform-origin:top center;
+    transition:transform .9s cubic-bezier(.6,-.2,.4,1.2);
+    backface-visibility:hidden;
+    filter:drop-shadow(0 3px 6px rgba(0,0,0,.2));
+  }
+  .envelope.open .envelope-flap { transform:rotateX(-178deg); }
+
+  .envelope-front {
+    position:absolute; bottom:0; left:0; right:0; height:62%; z-index:4;
+    background:linear-gradient(0deg,#ff8fbf,#ffa8cd);
+    clip-path:polygon(0 100%,100% 100%,100% 8%,50% 62%,0 8%);
+    border-radius:0 0 10px 10px;
+  }
+
+  .wax-seal {
+    position:absolute; top:44%; left:50%; transform:translate(-50%,-50%);
+    width:64px; height:64px; border-radius:50%; z-index:6;
+    background:radial-gradient(circle at 35% 30%,#ff6b8f,#c2274f 70%);
+    box-shadow:0 4px 12px rgba(150,20,60,.55), inset 0 -3px 8px rgba(0,0,0,.3);
+    display:flex; align-items:center; justify-content:center;
+    font-size:30px; transition:all .5s ease;
+  }
+  .envelope.open .wax-seal { transform:translate(-50%,-50%) scale(0) rotate(120deg); opacity:0; }
+
+  .sparkle-ring { position:absolute; inset:-60px; pointer-events:none; z-index:0; }
+  .sparkle-ring i {
+    position:absolute; width:6px; height:6px; border-radius:50%;
+    background:#ffe4f2; box-shadow:0 0 12px 3px rgba(255,190,225,.8);
+    animation:orbit linear infinite;
+    offset-path:ellipse(46% 34% at 50% 50%);
+  }
+  @keyframes orbit { from{offset-distance:0%} to{offset-distance:100%} }
+
+  /* ---------- 3D 场景 ---------- */
+  #scene-container { position:fixed; inset:0; }
+  canvas { display:block; }
+
+  /* ---------- UI 层 ---------- */
+  #ui { position:fixed; inset:0; pointer-events:none; z-index:10; }
+  #title {
+    position:absolute; top:24px; width:100%; text-align:center;
+    color:#ffe4f2; font-size:30px; font-weight:bold; letter-spacing:4px;
+    text-shadow:0 0 24px rgba(255,120,190,.9), 0 0 60px rgba(255,80,160,.5);
+    opacity:0; transition:opacity 1.5s ease;
+  }
+  #title.show { opacity:1; }
+  #subtitle {
+    position:absolute; top:66px; width:100%; text-align:center;
+    color:#c9a8dc; font-size:14px; letter-spacing:2px;
+    opacity:0; transition:opacity 1.5s ease .5s;
+  }
+  #subtitle.show { opacity:.85; }
+
+  #controls {
+    position:absolute; bottom:26px; width:100%;
+    display:flex; justify-content:center; gap:14px; pointer-events:auto;
+  }
+  .btn {
+    padding:11px 26px; border:1px solid rgba(255,140,200,.45); border-radius:24px;
+    background:rgba(40,20,60,.55); color:#ffdcee; font-size:14px; cursor:pointer;
+    backdrop-filter:blur(6px); transition:all .25s ease; user-select:none;
+  }
+  .btn:hover { background:rgba(255,110,170,.25); box-shadow:0 0 18px rgba(255,110,170,.45); transform:translateY(-2px); }
+
+  #btn-wish {
+    padding:15px 46px !important; font-size:17px !important; font-weight:bold;
+    letter-spacing:2px;
+    background:linear-gradient(135deg,#ff8fbf,#f56fae) !important;
+    color:#fff !important; border-color:rgba(255,200,230,.7) !important;
+    box-shadow:0 4px 20px rgba(245,111,174,.45);
+  }
+  #btn-wish.glow { animation:wishGlow 1.8s ease-in-out infinite; }
+  @keyframes wishGlow {
+    0%,100% { box-shadow:0 4px 20px rgba(245,111,174,.45); transform:scale(1); }
+    50%     { box-shadow:0 0 34px rgba(255,150,200,.9); transform:scale(1.06); }
+  }
+
+  #hint {
+    position:absolute; bottom:108px; width:100%; text-align:center;
+    color:rgba(200,170,220,.55); font-size:12px; letter-spacing:1px;
+  }
+
+  /* ---------- T2 蓄力条 ---------- */
+  #blow-bar {
+    position:absolute; bottom:110px; left:50%; transform:translateX(-50%);
+    width:min(60vw,420px); height:18px; border-radius:9px;
+    background:rgba(20,10,40,.6); border:1px solid rgba(255,180,220,.4);
+    display:none; overflow:hidden;
+  }
+  #blow-bar.show { display:block; }
+  #blow-fill {
+    height:100%; width:0%;
+    background:linear-gradient(90deg,#ffd166,#ff8fbf,#7fe7ff);
+    box-shadow:0 0 12px rgba(255,180,120,.8);
+    transition:width .05s linear;
+  }
+  #blow-label { position:absolute; top:-24px; width:100%; text-align:center; color:#ffe4f2; font-size:13px; letter-spacing:2px; }
+
+  #blow-tip {
+    position:absolute; top:45%; width:100%; text-align:center;
+    color:#fff; font-size:20px; letter-spacing:3px;
+    text-shadow:0 0 20px rgba(255,200,100,.9);
+    opacity:0; transition:opacity .6s; pointer-events:none;
+  }
+  #blow-tip.show { opacity:1; }
+
+  /* ---------- 回忆浮现层 ---------- */
+  #memory-stage { position:fixed; inset:0; z-index:45; display:none; align-items:center; justify-content:center; flex-direction:column; }
+  #memory-stage.show { display:flex; }
+  #memory-backdrop { position:absolute; inset:0; background:rgba(3,3,12,.5); backdrop-filter:blur(3px); opacity:0; transition:opacity .8s; }
+  #memory-backdrop.on { opacity:1; }
+  #memory-card {
+    position:relative; border-radius:16px; overflow:hidden;
+    border:1px solid rgba(255,190,230,.5);
+    box-shadow:0 0 70px rgba(255,150,200,.35), 0 24px 60px rgba(0,0,0,.6);
+    transform:scale(.1); opacity:0;
+    transition:transform 1.2s cubic-bezier(.22,1.1,.36,1), opacity .9s ease;
+  }
+  #memory-card.pop { transform:scale(1); opacity:1; }
+  #memory-media {
+    display:block; background:#000; cursor:pointer;
+  }
+  #memory-caption {
+    position:absolute; left:0; right:0; bottom:0; padding:16px 20px 12px;
+    background:linear-gradient(0deg, rgba(10,4,20,.85), transparent);
+    color:#ffe9f5; font-size:15px; letter-spacing:1px; text-align:center;
+    text-shadow:0 1px 6px rgba(0,0,0,.9); pointer-events:none;
+  }
+  #memory-tip { margin-top:16px; color:rgba(220,190,235,.6); font-size:12px; letter-spacing:1px; }
+
+  /* ---------- 祝福文字打字机 ---------- */
+  #wish-box {
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    z-index:40; display:none; text-align:center; width:min(80vw,640px);
+    padding:28px 32px; border-radius:18px;
+    background:rgba(10,6,24,.72); backdrop-filter:blur(8px);
+    border:1px solid rgba(255,150,200,.28);
+    box-shadow:0 0 40px rgba(0,0,0,.5), inset 0 0 30px rgba(120,60,160,.15);
+  }
+  #wish-box.show { display:block; }
+  #wish-text {
+    color:#ffe9f5; font-size:22px; line-height:2; letter-spacing:2px; white-space:pre-wrap;
+    -webkit-text-stroke:0.4px rgba(255,120,190,.5);
+    text-shadow:0 0 10px rgba(0,0,0,.85), 0 2px 6px rgba(0,0,0,.7), 0 0 22px rgba(255,120,190,.55);
+  }
+
+  /* ---------- 许愿池浮层 ---------- */
+  #wish-form {
+    position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+    z-index:60; display:none; flex-direction:column; align-items:center; gap:18px;
+    background:rgba(30,15,50,.75); border:1px solid rgba(255,180,220,.35);
+    padding:36px 40px; border-radius:20px; backdrop-filter:blur(12px);
+    box-shadow:0 0 50px rgba(255,120,190,.3);
+  }
+  #wish-form.show { display:flex; }
+  #wish-form h3 { color:#ffe4f2; font-size:20px; letter-spacing:3px; }
+  #wish-input {
+    width:min(60vw,360px); padding:12px 16px; border-radius:12px;
+    border:1px solid rgba(255,160,200,.4); background:rgba(0,0,0,.35);
+    color:#fff; font-size:15px; outline:none; text-align:center;
+  }
+  #wish-input:focus { border-color:#ff9ecb; box-shadow:0 0 14px rgba(255,158,203,.4); }
+</style>
+</head>
+<body>
+
+<!-- G8 引线加载 -->
+<div id="fuse-scene">
+  <h2>正在点燃今夜的引线…</h2>
+  <div class="fuse-track">
+    <div class="fuse-line"></div>
+    <span class="fuse-spark">✨</span>
+    <span class="fuse-burn"></span>
+  </div>
+</div>
+
+<!-- 背景音乐 -->
+<audio id="bgm" src="bgm.mp3" loop preload="auto"></audio>
+
+<!-- 生日密码验证页 -->
+<div id="gate">
+  <div class="lock-icon">🔒</div>
+  <h1>输入你的生日</h1>
+  <p class="sub">四位数字 · 月日 · 例如 0512</p>
+  <div class="pin-box">
+    <input class="pin-digit" inputmode="numeric" maxlength="1" autocomplete="off">
+    <input class="pin-digit" inputmode="numeric" maxlength="1" autocomplete="off">
+    <input class="pin-digit" inputmode="numeric" maxlength="1" autocomplete="off">
+    <input class="pin-digit" inputmode="numeric" maxlength="1" autocomplete="off">
+  </div>
+  <button id="gate-btn">进入 ✨</button>
+  <div id="gate-hint"></div>
+</div>
+
+<!-- 开场信封 -->
+<div id="intro">
+  <div class="envelope-stage">
+    <div class="sparkle-ring" id="sparkleRing"></div>
+    <div class="envelope" id="envelope">
+      <div class="envelope-inner">
+        <div class="letter-sheet"><span>致最特别的你 💖</span></div>
+      </div>
+      <div class="envelope-flap"></div>
+      <div class="envelope-front"></div>
+      <div class="wax-seal">🎂</div>
+    </div>
+  </div>
+  <h1>有一封生日惊喜待拆开</h1>
+  <p>点击信封开始 ✨</p>
+</div>
+
+<!-- 3D 场景 -->
+<div id="scene-container"></div>
+
+<!-- UI 层 -->
+<div id="ui">
+  <div id="title">🎂 生日快乐 🎂</div>
+  <div id="subtitle">拖动旋转 · 滚轮缩放 · 点亮属于你的烛光</div>
+  <div id="blow-tip">💨 按住蛋糕蓄力，松开——一口气吹灭！</div>
+  <div id="blow-bar"><div id="blow-label">💨 蓄力中…</div><div id="blow-fill"></div></div>
+  <div id="hint">🌠 点住流星接住回忆 · 双击空白随机抽一段</div>
+  <div id="controls">
+    <button class="btn" id="btn-music">🎵 播放音乐</button>
+    <button class="btn" id="btn-track">🎠 音乐盒</button>
+    <button class="btn" id="btn-wish">🕯️ 许愿</button>
+    <button class="btn" id="btn-firework">🎆 放烟花</button>
+  </div>
+</div>
+
+<!-- 祝福浮层 -->
+<div id="wish-box"><div id="wish-text"></div></div>
+
+<!-- 许愿池 -->
+<div id="wish-form">
+  <h3>🕯️ 许个愿吧</h3>
+  <input id="wish-input" maxlength="20" placeholder="写下你的生日愿望...">
+  <div style="display:flex;gap:12px;">
+    <button class="btn" id="btn-wish-send">✨ 封存愿望</button>
+    <button class="btn" id="btn-wish-cancel">稍后再说</button>
+  </div>
+  <p style="color:#9d8bb5;font-size:12px;">愿望封存后，按住蛋糕一口气吹灭蜡烛</p>
+</div>
+
+<!-- 回忆/寄语卡浮现层 -->
+<div id="memory-stage">
+  <div id="memory-backdrop"></div>
+  <div id="memory-card">
+    <img id="memory-media" alt="" style="display:none;">
+    <video id="memory-video" playsinline style="display:none;"></video>
+    <div id="memory-caption"></div>
+  </div>
+  <div id="memory-tip">点一下画面任意处，把这段回忆送回天上</div>
+</div>
+
+<script src="three.min.js"></script>
+<script src="CopyShader.js"></script>
+<script src="LuminosityHighPassShader.js"></script>
+<script src="EffectComposer.js"></script>
+<script src="RenderPass.js"></script>
+<script src="MaskPass.js"></script>
+<script src="ShaderPass.js"></script>
+<script src="UnrealBloomPass.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

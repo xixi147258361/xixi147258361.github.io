@@ -1048,35 +1048,57 @@ function spawnFlameSystem(m) {
   for (let i = 0; i < FLAME_N; i++) m.flameData.push({ life: -1 });
 }
 
-function makeBubbleTexture(item) {
+// 气泡贴图缓存：先画占位（视频🎬/图片星形），缩略图到达后原位刷新
+function makeBubbleBase(item) {
   const c = document.createElement('canvas');
   c.width = c.height = 160;
   const g = c.getContext('2d');
   g.beginPath(); g.arc(80, 80, 74, 0, Math.PI * 2); g.closePath();
   g.fillStyle = item && item.type === 'video' ? '#2a1a4a' : '#14142a';
   g.fill();
+  if (item && item.type === 'video') {
+    g.font = '54px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('🎬', 80, 82);
+  } else {
+    // 图片占位：小星形，避免空黑圆
+    g.strokeStyle = 'rgba(255,190,230,.7)'; g.lineWidth = 3;
+    g.beginPath(); g.arc(80, 80, 40, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = 'rgba(255,220,240,.5)';
+    g.font = '40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('✨', 80, 82);
+  }
+  drawBubbleRing(g);
+  return c;
+}
+
+function drawBubbleRing(g) {
   g.lineWidth = 4; g.strokeStyle = 'rgba(255,190,230,.9)';
   g.shadowColor = 'rgba(255,150,200,.9)'; g.shadowBlur = 14;
-  g.stroke();
-  if (item && item.type === 'image') {
+  g.beginPath(); g.arc(80, 80, 72, 0, Math.PI * 2); g.stroke();
+  g.shadowBlur = 0;
+}
+
+function paintThumbInto(canvas, img) {
+  const g = canvas.getContext('2d');
+  g.save();
+  g.beginPath(); g.arc(80, 80, 70, 0, Math.PI * 2); g.clip();
+  const s = Math.max(140 / img.naturalWidth, 140 / img.naturalHeight);
+  g.drawImage(img, 80 - img.naturalWidth * s / 2, 80 - img.naturalHeight * s / 2,
+               img.naturalWidth * s, img.naturalHeight * s);
+  g.restore();
+  drawBubbleRing(g);
+}
+
+function makeBubbleTexture(item) {
+  const c = makeBubbleBase(item);
+  // ★ 有缩略图路径就先加载缩略图（几十KB秒到），而不是整张原图（几百KB~几MB）
+  if (item && item.type === 'image' && item.thumb) {
     const img = new Image();
     img.onload = () => {
-      const gg = c.getContext('2d');
-      gg.save();
-      gg.beginPath(); gg.arc(80, 80, 70, 0, Math.PI * 2); gg.clip();
-      const s = Math.max(140 / img.naturalWidth, 140 / img.naturalHeight);
-      gg.drawImage(img, 80 - img.naturalWidth * s / 2, 80 - img.naturalHeight * s / 2,
-                   img.naturalWidth * s, img.naturalHeight * s);
-      gg.restore();
-      gg.lineWidth = 4; gg.strokeStyle = 'rgba(255,190,230,.9)'; gg.beginPath();
-      gg.arc(80, 80, 72, 0, Math.PI * 2); gg.stroke();
-      if (item._bubbleMat) item._bubbleTex.needsUpdate = true;
+      paintThumbInto(c, img);
+      if (item._bubbleTex) item._bubbleTex.needsUpdate = true;
     };
-    img.src = item.url;
-  } else if (item) {
-    const gg = c.getContext('2d');
-    gg.font = '54px sans-serif'; gg.textAlign = 'center'; gg.textBaseline = 'middle';
-    gg.fillText('🎬', 80, 82);
+    img.src = item.thumb;
   }
   return c;
 }
@@ -1276,6 +1298,23 @@ function fitMediaToStage(el, w, h) {
   el.style.height = Math.round(h * s) + 'px';
 }
 
+// ---------- 回忆预加载：接住一张后，悄悄预热后面几张图（浏览器缓存秒出） ----------
+let preloaded = new Set();
+const PRELOAD_AHEAD = 5;
+
+function preloadNextMemories() {
+  if (!memoryDeck.length) return;
+  const upcoming = memoryDeck.slice(-PRELOAD_AHEAD);   // 牌堆从尾部发，尾部即"接下来要给的"
+  for (const it of upcoming) {
+    if (it.type !== 'image' || preloaded.has(it.url)) continue;
+    const link = document.createElement('link');
+    link.rel = 'preload'; link.as = 'image';
+    link.href = it.url;
+    document.head.appendChild(link);
+    preloaded.add(it.url);
+  }
+}
+
 function presentMemory(item) {
   if (!item) return;
   memoryOpen = true;
@@ -1291,12 +1330,13 @@ function presentMemory(item) {
     fitMediaToStage(vidEl, 0, 0);
     const seq = ++vidSeq;
     vidEl.loop = true; vidEl.currentTime = 0;
-    cap.textContent = '🎬 ' + baseName(item.url);
+    cap.textContent = '🎬 ' + baseName(item.url) + ' · 加载中…';
     vidEl.onloadedmetadata = () => {
       if (seq !== vidSeq || !memoryOpen) return;
       fitMediaToStage(vidEl, vidEl.videoWidth, vidEl.videoHeight);
       vidEl.currentTime = 0;
       vidEl.play().catch(() => {});
+      cap.textContent = '🎬 ' + baseName(item.url);
     };
     vidEl.onerror = () => { if (seq === vidSeq) cap.textContent = '⚠️ 视频加载失败：' + baseName(item.url); };
     vidEl.src = item.url; vidEl.load();
@@ -1307,9 +1347,18 @@ function presentMemory(item) {
     vidEl.style.display = 'none';
     imgEl.style.display = 'block';
     fitMediaToStage(imgEl, 0, 0);
-    imgEl.onload = () => fitMediaToStage(imgEl, imgEl.naturalWidth, imgEl.naturalHeight);
+    // ★ 渐进显示：缩略图先垫在背景（几十KB瞬间可见），原图到位后无缝替换 → 不再半黑半白
+    if (item.thumb) imgEl.style.background = `#0a0a18 url(${item.thumb}) center/cover no-repeat`;
+    else imgEl.style.background = '#0a0a18';
+    imgEl.onload = () => {
+      imgEl.style.background = '#0a0a18';
+      fitMediaToStage(imgEl, imgEl.naturalWidth, imgEl.naturalHeight);
+    };
     imgEl.src = item.url;
-    if (imgEl.complete && imgEl.naturalWidth) fitMediaToStage(imgEl, imgEl.naturalWidth, imgEl.naturalHeight);
+    if (imgEl.complete && imgEl.naturalWidth) {
+      imgEl.style.background = '#0a0a18';
+      fitMediaToStage(imgEl, imgEl.naturalWidth, imgEl.naturalHeight);
+    }
     cap.textContent = '';
   }
 
@@ -1318,6 +1367,7 @@ function presentMemory(item) {
     document.getElementById('memory-backdrop').classList.add('on');
     card.classList.add('pop');
   });
+  preloadNextMemories();   // 看这张的同时，后面几张已在路上
 }
 
 function dismissMemory() {

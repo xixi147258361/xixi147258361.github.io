@@ -904,13 +904,23 @@ let bgm = null, bgmReady = false, bgmGain = null;
 
 async function loadMemoryManifest() {
   try {
+    let j;
     const r = await fetch('manifest.json');
     if (!r.ok) throw new Error('status ' + r.status);
-    const j = await r.json();
+    j = await r.json();
     memoryItems = (j.items || []).filter(x => x.url && x.type);
     console.log('回忆清单加载：' + memoryItems.length + ' 项');
     preloadAllThumbs();
-  } catch (e) { console.warn('manifest.json 加载失败，流星不挂回忆', e); memoryItems = []; }
+  } catch (e) {
+    // file:// 下 fetch 被 CORS 拦；回退到页面内联的 __MANIFEST__（离线包用）
+    if (typeof window !== 'undefined' && window.__MANIFEST__) {
+      memoryItems = (window.__MANIFEST__.items || []).filter(x => x.url && x.type);
+      console.log('回忆清单（内联）加载：' + memoryItems.length + ' 项');
+      preloadAllThumbs();
+    } else {
+      console.warn('manifest.json 加载失败，流星不挂回忆', e); memoryItems = [];
+    }
+  }
 }
 
 let thumbsPreloaded = false;

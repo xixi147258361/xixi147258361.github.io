@@ -477,10 +477,11 @@ function buildParticleCake() {
   ];
 
   const positions = [], colors = [];
+  const _q = (matchMedia('(pointer:coarse)').matches || innerWidth < 768) ? 0.6 : 1.15;  // ★ 粒子画质分级：手机减负/桌面加细
   const tmpColor = new THREE.Color();
 
   layers.forEach((L, li) => {
-    const sideCount = li === 0 ? 2600 : li === 1 ? 1900 : 1200;
+    const sideCount = Math.round((li === 0 ? 2600 : li === 1 ? 1900 : 1200) * _q);
     for (let i = 0; i < sideCount; i++) {
       const a = Math.random() * Math.PI * 2;
       const rr = L.r + (Math.random() - 0.5) * 0.5;
@@ -489,7 +490,7 @@ function buildParticleCake() {
       tmpColor.setHex(L.color).offsetHSL(0, 0, (Math.random()-0.5)*0.12);
       colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
-    const topCount = li === 0 ? 1500 : li === 1 ? 1000 : 600;
+    const topCount = Math.round((li === 0 ? 1500 : li === 1 ? 1000 : 600) * _q);
     for (let i = 0; i < topCount; i++) {
       const a = Math.random() * Math.PI * 2;
       const rr = Math.sqrt(Math.random()) * L.r;
@@ -497,7 +498,7 @@ function buildParticleCake() {
       tmpColor.setHex(L.color).offsetHSL(0, 0.1, 0.1);
       colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < Math.round(90 * _q); i++) {
       const a = Math.random() * Math.PI * 2;
       const rr = L.r * (0.95 + Math.random()*0.1);
       const y = L.y - L.h/2 + Math.random() * L.h;
@@ -507,7 +508,7 @@ function buildParticleCake() {
     }
   });
 
-  for (let i = 0; i < 800; i++) {
+  for (let i = 0; i < Math.round(800 * _q); i++) {
     const a = Math.random() * Math.PI * 2;
     const rr = 12.5 + Math.sqrt(Math.random()) * 3.5;
     positions.push(Math.cos(a)*rr, -0.2, Math.sin(a)*rr);
@@ -1961,7 +1962,7 @@ function animate() {
   rotY += (targetRotY - rotY) * 0.08;
   rotX += (targetRotX - rotX) * 0.08;
   if (cakeGroup) {
-    const spin = revealing ? 0.028 : 0.12;
+    const spin = revealing ? 0.02 : 0.07;   // ★ 转速放慢近一半，观感更从容
     cakeGroup.rotation.y = rotY + t * spin;
     cakeGroup.rotation.x = rotX * 0.3;
     if (cakeSettlePulse > 0) {

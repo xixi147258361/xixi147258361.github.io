@@ -116,9 +116,19 @@ const player = { x:60, y:400, w:30, h:44, vx:0, vy:0, ground:false, face:1, run:
                  jumpsLeft:2, coyote:0, buffer:0, sq:1, invuln:0, lastSafe:{x:60,y:400} };
 const keys = { l:false, r:false, j:false, jPressed:false };
 let particles = [];   // {x,y,vx,vy,life,max,col,size}
+let deaths = 0, deathMsg = '';
+let floaters = [];   // 漂浮互动文字 {x,y,txt,t,col}
+let tipT = 0, tipText = '';
+let idleT = 0, lastNag = 0;
+const FALL_LINES = ['掉坑啦？这局地心引力赢了 🌍','哎呀，笨笨，前面有个洞 😝','没关系，坑里又长不出蛋糕 ✨','这坑我记下了，回头替你填平 😤'];
+const MONSTER_LINES = ['被发现了！它说：就你叫秦娱啊 😆','别硬闯呀，绕过去或者踩扁它 😝','小笨蛋，跳起来踩它头！👾','怪物：再来一次？💪'];
+const HEART_WORDS = ['💖','好运+1','可爱+1','么么哒 😘','闪闪 ✨','甜度+1'];
+const LEVEL_TIPS = ['热身一下，蹦蹦跳跳～ 🍭','云朵会飘，看准节奏再落脚 ☁️','有小怪物巡逻！绕过去，或者踩扁它 👾'];
+function floater(x, y, txt, col) { floaters.push({ x, y, txt, t: 0, col: col || '#ffe4f2' }); }
 
 function loadLevel(i) {
   li = i; level = LEVELS[i];
+  tipText = LEVEL_TIPS[i] || ''; tipT = 3.2;
   plats = level.ground.map(g => ({ x:g[0], y:g[1], w:g[2], h:H - g[1] + 40 }))
         .concat(level.plats.map(p => ({ x:p[0], y:p[1], w:p[2], h:22 })));
   movers = level.movers.map(m => ({ baseX:m[0], x:m[0], y:m[1], w:m[2], h:22, amp:m[3], ph:Math.random()*6 }));
@@ -314,13 +324,20 @@ function tick(dt) {
     if (!inPatrol) player.lastSafe = { x:player.x, y:player.y };
   }
 
+  // ★ 互动文字/开场语/发呆提示计时
+  if (tipT > 0) tipT -= dt;
+  for (let i = floaters.length - 1; i >= 0; i--) { floaters[i].t += dt; if (floaters[i].t > 1.15) floaters.splice(i, 1); }
+  if (keys.l || keys.r || keys.j || keys.jPressed) idleT = 0; else idleT += dt;
+  if (idleT > 8 && tG - lastNag > 15) { lastNag = tG; floater(player.x + 15, player.y - 28, '发呆吗？跳一跳转一转呀～ 🎮', '#ffd166'); }
+
   // 掉落
-  if (player.y > H + 80) { state = 'dead'; msgT = 0.9; sfx.dead(); return; }
+  if (player.y > H + 80) { deaths++; deathMsg = FALL_LINES[Math.floor(Math.random()*FALL_LINES.length)]; state = 'dead'; msgT = 1.3; sfx.dead(); return; }
 
   // 爱心
   for (const h of heartsR) {
     if (!h.got && Math.abs(player.x + 15 - h.x) < 34 && Math.abs(player.y + 22 - h.y) < 40) {
       h.got = true; h.pop = 0.4; heartsGot++; sfx.heart(); burst(h.x, h.y, '#ff6fae', 12, 180);
+      floater(h.x, h.y - 14, HEART_WORDS[Math.floor(Math.random()*HEART_WORDS.length)], '#ff9ecb');
     }
     if (h.pop > 0) h.pop -= dt;
   }
@@ -338,8 +355,8 @@ function tick(dt) {
     if (overlap(player, eb)) {
       if (player.vy > 80 && player.y + player.h < eb.y + 18) {
         e.dead = true; e.squash = 0.4; player.vy = -400; player.jumpsLeft = Math.max(1, player.jumpsLeft); sfx.stomp();
-        burst(e.x, 466, '#a06bff', 14, 200);
-      } else if (player.invuln <= 0) { state = 'dead'; msgT = 0.9; sfx.dead(); return; }
+        burst(e.x, 466, '#a06bff', 14, 200); floater(e.x, 438, '踩扁！😝', '#c8a8ff');
+      } else if (player.invuln <= 0) { deaths++; deathMsg = MONSTER_LINES[Math.floor(Math.random()*MONSTER_LINES.length)]; state = 'dead'; msgT = 1.3; sfx.dead(); return; }
     }
   }
 
@@ -515,12 +532,28 @@ function render() {
   ctx.fillStyle = '#ffdcee'; ctx.fillText(`💖 × ${heartsGot}`, 18, 28);
   ctx.textAlign = 'center'; ctx.fillText(level ? level.name : '', W/2, 28);
   ctx.textAlign = 'right'; ctx.fillText(`第 ${li+1}/${LEVELS.length} 关`, W - 18, 28);
+  ctx.textAlign = 'left'; ctx.fillText(deaths > 0 ? `💀 × ${deaths}` : '💀 × 0 ✨', 18, 62);
+  // ★ 关卡开场语
+  if (tipT > 0 && state === 'play') {
+    ctx.textAlign = 'center'; ctx.font = 'bold 22px "Microsoft YaHei", sans-serif';
+    ctx.globalAlpha = Math.min(1, tipT / 0.8);
+    ctx.fillStyle = '#ffe4f2'; ctx.fillText(tipText, W/2, 92);
+    ctx.globalAlpha = 1;
+  }
+  // ★ 漂浮互动文字（世界坐标）
+  for (const f of floaters) {
+    const a = 1 - f.t / 1.15;
+    if (a <= 0) continue;
+    ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.font = 'bold 18px "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = f.col; ctx.fillText(f.txt, f.x - camX, f.y - f.t * 44);
+    ctx.globalAlpha = 1;
+  }
 
   ctx.textAlign = 'center';
   if (state === 'levelclear') { ctx.font = 'bold 46px "Microsoft YaHei", sans-serif'; ctx.fillStyle = '#ffe4f2';
     ctx.fillText(li < LEVELS.length-1 ? '🎉 过关！' : '🏆 全部通关！', W/2, H/2); }
   else if (state === 'dead') { ctx.font = 'bold 34px "Microsoft YaHei", sans-serif'; ctx.fillStyle = '#ffb3c8';
-    ctx.fillText('别怕，在安全点重新跳 💪', W/2, H/2); }
+    ctx.fillText(deathMsg || '别怕，在安全点重新跳 💪', W/2, H/2); }
 }
 
 let last = 0;
@@ -531,7 +564,10 @@ function loop(ts) {
 }
 
 function showWin() {
-  document.getElementById('winStats').textContent = `收集爱心 ${heartsGot}/${totalHearts} 💖 用时 ${Math.round(tG)} 秒`;
+  let statLine = `收集爱心 ${heartsGot}/${totalHearts} 💖 用时 ${Math.round(tG)} 秒`;
+  if (deaths === 0) statLine = '👑 全程零死亡！隐藏的游戏大神就是你<br>' + statLine;
+  else statLine += ` · 摔倒 ${deaths} 次（不怪你，坑和怪物太调皮）`;
+  document.getElementById('winStats').innerHTML = statLine;
   document.getElementById('winVeil').classList.add('show');
   // ★ 全爱心隐藏彩蛋：金色横幅 + 爱心雨
   if (heartsGot >= totalHearts) {
@@ -556,7 +592,7 @@ function showWin() {
 document.getElementById('startBtn').addEventListener('click', () => {
   document.getElementById('startVeil').classList.remove('show');
   totalHearts = LEVELS.reduce((s, L) => s + L.hearts.length, 0);
-  heartsGot = 0; tG = 0; loadLevel(0);
+  heartsGot = 0; tG = 0; deaths = 0; floaters = []; deathMsg = ''; idleT = 0; lastNag = 0; loadLevel(0);
   beep(440, 440, 0.01, 'sine', 0.01);
   requestAnimationFrame(loop);
 });

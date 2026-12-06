@@ -10,6 +10,7 @@ const FLAME_N = 40;
 const SPELL_ROWS = [21, 30];   // 两层行距(不超视锥顶边)
 const BGM_VOLUME = 0.15;   // ★ 整体音量调轻
 const PRELOAD_AHEAD = 5;
+let qyStars = null;   // 星空"秦娱"字（init 早期会访问，必须提前声明）
 let decoGroup = null, decoT = -1;   // 蛋糕装饰状态（animate 早期会访问，必须提前声明）
 let _flameTexCache = null;
 let cakeGroup, flameGroup, starField, auroraMesh = null, lightCone = null;
@@ -126,6 +127,7 @@ function init() {
   document.getElementById('scene-container').appendChild(renderer.domElement);
 
   buildStarfield();
+  buildQinYuConstellation();
   buildLights();
   buildParticleCake();
   buildCandlesAndFlames();
@@ -214,6 +216,39 @@ function buildStarfield() {
   const mat = new THREE.PointsMaterial({ size: 0.7, vertexColors: true, transparent: true, opacity: 0.85 });
   starField = new THREE.Points(geo, mat);
   scene.add(starField);
+}
+
+
+// ★ 星空字：用星星拼出"秦娱"，挂在蛋糕左侧夜空（字形采样，低调但看得见）
+function buildQinYuConstellation() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  g.font = 'bold 200px "Microsoft YaHei", sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#fff';
+  g.fillText('秦娱', 256, 132);
+  const img = g.getImageData(0, 0, 512, 256).data;
+  const pos = [];
+  const step = 5;
+  for (let y = 0; y < 256; y += step) {
+    for (let x = 0; x < 512; x += step) {
+      if (img[(y * 512 + x) * 4 + 3] > 128) {
+        pos.push(
+          -64 + (x / 512) * 36 + (Math.random() - 0.5) * 0.22,
+          22 - (y / 256) * 18 + (Math.random() - 0.5) * 0.22,
+          -55 + (Math.random() - 0.5) * 3
+        );
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 0.55, color: 0xfff0b8, transparent: true, opacity: 0.8,
+    blending: THREE.AdditiveBlending, depthWrite: false, map: makeCircleTexture(),
+  });
+  qyStars = new THREE.Points(geo, mat);
+  scene.add(qyStars);
 }
 
 // ============================================================
@@ -435,6 +470,9 @@ function buildDecorations() {
       decoGroup.add(d);
     }
   });
+  let fullHearts = true;
+  try { fullHearts = localStorage.getItem('ofm_full_hearts') !== '0'; } catch (e) {}
+  if (fullHearts) {
   const bear = makeBear();
   bear.position.set(1.5 + (Math.random() - 0.5), 14.6, 1.1 + (Math.random() - 0.5));
   bear.rotation.y = -0.9 + (Math.random() - 0.5) * 0.5;
@@ -443,6 +481,7 @@ function buildDecorations() {
   bear.userData.popDelay = 1.7;
   bear.scale.setScalar(0.001);
   decoGroup.add(bear);
+  }
   cakeGroup.add(decoGroup);
   decoT = 0;
 }
@@ -1909,6 +1948,7 @@ function animate() {
   lastFrameT = t;
   updateBeatLevel();
   updateDecorations(dt);   // ★ 装饰弹跳登场动画
+  if (qyStars) qyStars.material.opacity = 0.55 + Math.sin(t * 0.7) * 0.16 + Math.sin(t * 1.9) * 0.08;   // ★ 星空字呼吸
 
   // 粒子凝聚成型（v2原逻辑：错峰螺旋汇聚）
   if (particles && revealing) {
@@ -1942,7 +1982,7 @@ function animate() {
   rotY += (targetRotY - rotY) * 0.08;
   rotX += (targetRotX - rotX) * 0.08;
   if (cakeGroup) {
-    const spin = revealing ? 0.02 : 0.07;   // ★ 转速放慢近一半，观感更从容
+    const spin = revealing ? 0.02 : (cakeRevealed ? 0.09 : 0.03);   // ★ 成形前旋涡放慢，成形后从容自转
     cakeGroup.rotation.y = rotY + t * spin;
     cakeGroup.rotation.x = rotX * 0.3;
     if (cakeSettlePulse > 0) {

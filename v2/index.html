@@ -185,6 +185,8 @@
     50%     { box-shadow:0 0 34px rgba(255,150,200,.9); transform:scale(1.06); }
   }
 
+  #vignette { position:fixed; inset:0; pointer-events:none; z-index:3;
+    background:radial-gradient(ellipse at center, transparent 52%, rgba(2,2,12,.5) 100%); }
   #hint {
     position:absolute; right:4vw; top:50%; transform:translateY(-50%);
     max-width:min(32vw,340px); text-align:left;
@@ -367,6 +369,7 @@
 </div>
 
 <!-- 回忆/寄语卡浮现层 -->
+<div id="vignette"></div>
 <div id="memory-stage">
   <div id="memory-backdrop"></div>
   <div id="memory-card">

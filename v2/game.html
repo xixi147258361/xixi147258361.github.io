@@ -50,7 +50,7 @@
 <div class="veil" id="startVeil">
   <h1>🎮 蛋糕大冒险</h1>
   <p>收集 💖，抵达礼物盒，最终大奖是会发光的生日蛋糕 🎂<br>
-     <b style="color:#ffd166">✨ 集满全部爱心，还有隐藏彩蛋等着你</b><br><br>
+     <b style="color:#ffd166">✨ 集满全部爱心，蛋糕上会多一只专属小熊 🐻</b><br><br>
      🖥 电脑：← → / A D 移动 · 空格 / ↑ 跳跃（<b>可二段跳！</b>）<br>
      📱 手机：屏幕按钮，点两下跳更高<br>
      💪 掉下去会在最近的安全点复活，慢慢来</p>
@@ -61,9 +61,9 @@
   <h1>🎂 蛋糕解锁！</h1>
   <p id="winStats"></p>
   <p id="allHearts" style="display:none;color:#ffd166;font-size:17px;line-height:1.9;margin-top:6px">
-     🏆 <b>全收集达成！解锁隐藏彩蛋</b><br>
-     蛋糕上的小熊已经悄悄替你藏好了一个愿望 ✨<br>
-     <span style="color:#ff9ecb;font-size:14px">（去蛋糕那里，看看它头顶的蝴蝶结）</span></p>
+     🏆 <b>全收集达成！蛋糕上的专属小熊已就位 🐻</b><br>
+     它会替你许一个悄悄愿望 ✨<br>
+     <span style="color:#ff9ecb;font-size:14px">（少一颗爱心，它就会躲起来哦）</span></p>
   <button id="cakeBtn">去领蛋糕 ✨</button>
 </div>
 
@@ -569,8 +569,10 @@ function showWin() {
   else statLine += ` · 摔倒 ${deaths} 次（不怪你，坑和怪物太调皮）`;
   document.getElementById('winStats').innerHTML = statLine;
   document.getElementById('winVeil').classList.add('show');
-  // ★ 全爱心隐藏彩蛋：金色横幅 + 爱心雨
-  if (heartsGot >= totalHearts) {
+  // ★ 全爱心隐藏彩蛋：金色横幅 + 爱心雨 + 蛋糕小熊联动
+  const full = heartsGot >= totalHearts;
+  try { localStorage.setItem('ofm_full_hearts', full ? '1' : '0'); } catch (e) {}
+  if (full) {
     document.getElementById('allHearts').style.display = 'block';
     for (let i = 0; i < 26; i++) {
       const h = document.createElement('div');

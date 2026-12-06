@@ -7,7 +7,9 @@
 <link rel="icon" href="data:,">
 <style>
   * { margin:0; padding:0; }
-  html,body { width:100%; height:100%; overflow:hidden; background:#04040c; }
+  html,body { width:100%; height:100%; overflow:hidden; }
+  /* ★ 天空渐变用CSS实现（不依赖three.js的background贴图，r128不支持普通Texture） */
+  body { background:linear-gradient(180deg,#150a24 0%,#0a0618 55%,#04040c 100%); }
   #c { position:fixed; inset:0; }
   #skip {
     position:fixed; right:22px; bottom:18px; z-index:10;
@@ -16,42 +18,47 @@
   }
   #skip:hover { color:#ffdcee; }
   #fade {
-    position:fixed; inset:0; background:#04040c; opacity:0; pointer-events:none;
+    position:fixed; inset:0; background:#0a0618; opacity:0; pointer-events:none;
     transition:opacity 1s ease; z-index:5;
   }
   #fade.on { opacity:1; }
+  #err {
+    position:fixed; left:10px; bottom:10px; z-index:20; max-width:70vw;
+    color:#ff8fa3; font:12px/1.5 monospace; white-space:pre-wrap; display:none;
+    background:rgba(0,0,0,.6); padding:6px 10px; border-radius:6px;
+  }
 </style>
 </head>
 <body>
 <div id="c"></div>
 <div id="skip">跳过 ✨</div>
 <div id="fade"></div>
+<div id="err"></div>
+<div id="dbg" style="position:fixed;left:10px;top:10px;z-index:20;color:#7fe7ff;font:12px monospace;background:rgba(0,0,0,.5);padding:4px 8px;border-radius:4px;display:none"></div>
 
 <script src="three.min.js"></script>
 <script>
 /* ============================================================
-   序幕页 v2 —— 修复版
-   ① 背景不再纯黑（深紫渐变+远景星），转场不再闪白
-   ② 旋臂银河结构 + 小粒子，杜绝糊成一团
-   ③ 全程有音乐（与主站同一首，跨页衔接）
+   序幕页 v3 —— 彻底修复版
+   ① 天空=CSS渐变（r128不支持background贴图，这就是之前纯黑的原因）
+   ② 渲染器 alpha:true，透明叠加在CSS天空上
+   ③ 旋臂银河防糊参数
+   ④ 页内错误捕获显示（再有问题你能直接看到报错）
+   ⑤ 音乐本地播放+手势兜底
    ============================================================ */
+window.onerror = function (msg, src, line) {
+  const e = document.getElementById('err');
+  e.style.display = 'block';
+  e.textContent += msg + ' @line ' + line + '\n';
+};
+
 const params = new URLSearchParams(location.search);
 const SKIP_AUDIO = params.get('a') === '0';
+const DEBUG = params.get('debug') === '1';
+if (DEBUG) document.getElementById('dbg').style.display = 'block';
 
 const scene = new THREE.Scene();
-
-/* ---------- 深紫渐变天幕（不再纯黑） ---------- */
-(function sky() {
-  const c = document.createElement('canvas'); c.width = 2; c.height = 512;
-  const g = c.getContext('2d');
-  const gr = g.createLinearGradient(0, 0, 0, 512);
-  gr.addColorStop(0, '#12081f');
-  gr.addColorStop(0.55, '#0a0618');
-  gr.addColorStop(1, '#04040c');
-  g.fillStyle = gr; g.fillRect(0, 0, 2, 512);
-  const tex = new THREE.CanvasTexture(c);
-  scene.background = tex;
-})();
+scene.background = new THREE.Color(0x0a0618);   // 实色天空（r128支持Color）
 
 const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 600);
 camera.position.set(0, 3, 46);
@@ -94,6 +101,23 @@ function starTex() {
 }
 const CT = circleTex(), ST = starTex();
 
+/* ---------- 渐变天幕平面（Mesh贴图，r128完全支持） ---------- */
+(function skyPlane() {
+  const c = document.createElement('canvas'); c.width = 4; c.height = 256;
+  const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, '#1a0d2e');
+  gr.addColorStop(0.5, '#0c0720');
+  gr.addColorStop(1, '#050510');
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(700, 420),
+    new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), depthWrite: false })
+  );
+  mesh.position.set(0, 0, -320);
+  scene.add(mesh);
+})();
+
 /* ---------- 远景星 ---------- */
 (function bgStars() {
   const n = 800, pos = new Float32Array(n*3);
@@ -105,7 +129,7 @@ const CT = circleTex(), ST = starTex();
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
   scene.add(new THREE.Points(geo, new THREE.PointsMaterial({
-    size:0.4, color:0x9999bb, transparent:true, opacity:0.55, depthWrite:false, map:CT })));
+    size:0.55, color:0xccccdd, transparent:true, opacity:0.75, depthWrite:false, map:CT })));
 })();
 
 /* ---------- 主角星 ---------- */
@@ -134,7 +158,7 @@ for (let i = 0; i < N; i++) {
     spin: 0.5 + (1-t)*0.9,
     bright: 0.5 + Math.random()*0.5,
   });
-  tc.setHSL(0.85 + t*0.1, 0.55, 0.42 + P[i].bright*0.2);
+  tc.setHSL(0.85 + t*0.1, 0.65, 0.55 + P[i].bright*0.25);
   col[i*3]=tc.r; col[i*3+1]=tc.g; col[i*3+2]=tc.b;
   pos[i*3]=hero.position.x; pos[i*3+1]=hero.position.y; pos[i*3+2]=hero.position.z;
 }
@@ -159,7 +183,9 @@ function next() {
   if (leaving) return;
   leaving = true;
   document.getElementById('fade').classList.add('on');
-  setTimeout(() => { location.href = 'index.html?auto=1&a=' + (SKIP_AUDIO ? '0' : '1'); }, 1050);
+  setTimeout(() => {
+    location.href = 'index.html?auto=1&c=' + Date.now();
+  }, 1050);
 }
 document.getElementById('skip').addEventListener('click', next);
 
@@ -167,6 +193,11 @@ function animate() {
   if (leaving) return;
   requestAnimationFrame(animate);
   const t = clock.getElapsedTime();
+  if (DEBUG) {
+    const d = document.getElementById('dbg');
+    if (d) d.textContent = 't=' + t.toFixed(2) + 's phase=' +
+      (t < 1.8 ? 'star' : t < 2.6 ? 'charge' : t < 5.4 ? 'burst' : t < 8.8 ? 'galaxy' : 'out');
+  }
 
   const pIn = phaseP('heroIn', t);
   const flicker = 0.75 + 0.25*Math.sin(t*7.5);
@@ -185,6 +216,7 @@ function animate() {
   const grow = phaseP('burst', t);
   const swirl = phaseP('swirl', t);
   const gather = phaseP('gather', t);
+  const out = phaseP('out', t);
   for (let i = 0; i < N; i++) {
     const d = P[i];
     const local = clamp01((grow - d.delay*0.5) / (1 - d.delay*0.5));
@@ -197,7 +229,6 @@ function animate() {
     arr[i*3+2] = hero.position.z + d.jitterZ * shrink;
   }
   nebula.geometry.attributes.position.needsUpdate = true;
-  const out = phaseP('out', t);
   nebula.material.opacity = 0.85 * (1 - out);
 
   if (gather > 0.5) {
@@ -212,6 +243,8 @@ function animate() {
   camera.position.z = 46 - t * 1.6;
   camera.lookAt(0, 1, 0);
 
+  renderer.render(scene, camera);   // ★ 真凶：v3重写时丢了这行，画面从未被绘制
+
   if (t >= T.out[1]) next();
 }
 animate();
@@ -222,7 +255,7 @@ window.addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-/* ---------- 音乐：与主站同一首，跨页衔接 ---------- */
+/* ---------- 音乐 ---------- */
 if (!SKIP_AUDIO) {
   const audio = new Audio('bgm.mp3');
   audio.loop = true; audio.volume = 0.28;

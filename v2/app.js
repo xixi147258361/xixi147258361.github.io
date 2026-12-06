@@ -752,7 +752,7 @@ function bindUI() {
       intro.classList.add('fade');
       document.getElementById('title').classList.add('show');
       document.getElementById('subtitle').classList.add('show');
-      location.href = 'prologue.html';
+      location.href = 'prologue.html?c=' + Date.now();
     }, 900);
   });
 

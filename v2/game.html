@@ -129,6 +129,16 @@ function loadLevel(i) {
 
 /* ---------- 音效 ---------- */
 let AC = null;
+// ★ 背景音乐：与蛋糕页同一条轻音乐，跨页连续播放（localStorage 记用户开关）
+const bgmEl = new Audio('../pro/bgm.m4a');
+bgmEl.loop = true; bgmEl.volume = 0.26; bgmEl.preload = 'auto';
+let musicOn = true;
+try { musicOn = localStorage.getItem('ofm_music') !== 'off'; } catch (e) {}
+if (musicOn) {
+  const tryPlay = () => bgmEl.play().catch(() => {});
+  tryPlay();   // 从上一页手势延续时可能直接成功
+  document.addEventListener('pointerdown', tryPlay, { once: true });  // 首次点击兜底解锁
+}
 function beep(f1, f2, dur, type, vol) {
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)();
@@ -173,6 +183,21 @@ function bindTouch(id, key) {
 }
 bindTouch('tL','l'); bindTouch('tR','r'); bindTouch('tJ','j');
 if ('ontouchstart' in window) document.body.classList.add('touch');
+
+/* ---------- 静音切换（M键 / 点右上角角标） ---------- */
+const muteTag = document.createElement('div');
+muteTag.textContent = musicOn ? '🔊' : '🔇';
+muteTag.style.cssText = 'position:fixed;top:48px;right:12px;z-index:9;font-size:22px;cursor:pointer;' +
+  'background:rgba(0,0,0,.35);border-radius:10px;padding:4px 9px;user-select:none;';
+document.body.appendChild(muteTag);
+function toggleBgm() {
+  musicOn = !musicOn;
+  if (musicOn) { bgmEl.play().catch(()=>{}); } else { bgmEl.pause(); }
+  try { localStorage.setItem('ofm_music', musicOn ? 'on' : 'off'); } catch (e) {}
+  muteTag.textContent = musicOn ? '🔊' : '🔇';
+}
+muteTag.addEventListener('click', toggleBgm);
+window.addEventListener('keydown', e => { if (e.key === 'm' || e.key === 'M') toggleBgm(); });
 
 /* ---------- 粒子 ---------- */
 function burst(x, y, col, n, spd) {
@@ -507,7 +532,15 @@ document.getElementById('startBtn').addEventListener('click', () => {
   requestAnimationFrame(loop);
 });
 document.getElementById('cakeBtn').addEventListener('click', () => {
-  location.href = 'index.html?auto=1&c=' + Date.now();
+  // ★ 把 bgm 元素交给下一跳的蛋糕页无缝续播（同源窗口内有效）
+  try {
+    window.name = 'ofm-music';
+    const s = document.createElement('script');
+    s.id = '__bgmEl__';
+    s.textContent = 'window.__BGM_HANDOFF__=' + JSON.stringify({ src: bgmEl.src, time: bgmEl.currentTime, vol: bgmEl.volume });
+    document.body.appendChild(s);
+    location.href = 'index.html?auto=1&c=' + Date.now();
+  } catch (e) { location.href = 'index.html?auto=1&c=' + Date.now(); }
 });
 
 const DEV = new URLSearchParams(location.search).get('dev') === '1';

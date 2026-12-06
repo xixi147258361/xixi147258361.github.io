@@ -10,6 +10,7 @@ const FLAME_N = 40;
 const SPELL_ROWS = [21, 30];   // 两层行距(不超视锥顶边)
 const BGM_VOLUME = 0.28;
 const PRELOAD_AHEAD = 5;
+let decoGroup = null, decoT = -1;   // 蛋糕装饰状态（animate 早期会访问，必须提前声明）
 let _flameTexCache = null;
 let cakeGroup, flameGroup, starField, auroraMesh = null, lightCone = null;
 let flames = [];
@@ -48,7 +49,7 @@ let audioCtx = null, musicPlaying = false, musicTimer = null;
 let currentTrack = 0;
 // T7 音乐盒：多轨轮切（Blanc为本地音频，其余为 WebAudio 合成经典旋律）
 const TRACKS = [
-  { name: '🎵 Blanc', file: 'bgm.mp3' },
+  { name: '🎵 轻音乐', file: 'bgm.m4a' },
   { name: '🎂 生日快乐歌', file: null, melody: 'birthday' },
   { name: '🎊 欢乐颂', file: null, melody: 'ode' },
   { name: '⭐ 小星星', file: null, melody: 'twinkle' },
@@ -209,6 +210,125 @@ function buildStarfield() {
   const mat = new THREE.PointsMaterial({ size: 0.7, vertexColors: true, transparent: true, opacity: 0.85 });
   starField = new THREE.Points(geo, mat);
   scene.add(starField);
+}
+
+// ============================================================
+// 蛋糕装饰：草莓 / 樱桃 / 奶油裱花 / 小熊（蛋糕成形后弹跳出现）
+// ============================================================
+// decoGroup/decoT 已提前到文件顶部
+function decoMat(color) { return new THREE.MeshBasicMaterial({ color }); }  // 场景无灯光，用 Basic 自发光风格
+function makeStrawberry() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 10), decoMat(0xff4d6d));
+  body.rotation.x = Math.PI;   // 尖端朝下
+  g.add(body);
+  for (let i = 0; i < 5; i++) {   // 萼片
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.4, 4), decoMat(0x3fae5c));
+    const a = (i / 5) * Math.PI * 2;
+    leaf.position.set(Math.cos(a) * 0.3, 0.72, Math.sin(a) * 0.3);
+    leaf.rotation.x = Math.cos(a) * 0.6; leaf.rotation.z = -Math.sin(a) * 0.6;
+    g.add(leaf);
+  }
+  return g;
+}
+function makeCherry() {
+  const g = new THREE.Group();
+  for (const dx of [-0.45, 0.45]) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), decoMat(0xe0333f));
+    b.position.set(dx, 0.35, 0); g.add(b);
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6), decoMat(0xffffff));
+    sh.position.set(dx - 0.14, 0.55, 0.28); g.add(sh);   // 高光点
+  }
+  const stem = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 6, 12, Math.PI), decoMat(0x6b4a2b));
+  stem.position.y = 0.9; stem.rotation.z = 0; g.add(stem);
+  return g;
+}
+function makeCreamSwirl() {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.34 - i * 0.08, 10, 8), decoMat(0xfff6e8));
+    s.position.y = i * 0.26; g.add(s);
+  }
+  return g;
+}
+function makeBear() {
+  const g = new THREE.Group();
+  const fur = decoMat(0xd9a066);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 12), fur);
+  head.position.y = 1.55; g.add(head);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 12), fur);
+  body.position.y = 0.55; body.scale.y = 0.9; g.add(body);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), decoMat(0xf3dcb8));
+  belly.position.set(0, 0.5, 0.42); g.add(belly);
+  for (const dx of [-0.62, 0.62]) {
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), fur);
+    ear.position.set(dx, 2.25, 0); g.add(ear);
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), decoMat(0xf0b7c8));
+    inner.position.set(dx, 2.25, 0.18); g.add(inner);
+    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), fur);
+    arm.position.set(dx * 1.1, 0.75, 0.3); g.add(arm);
+  }
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), decoMat(0xf3dcb8));
+  snout.position.set(0, 1.35, 0.72); snout.scale.set(1.15, 0.85, 0.8); g.add(snout);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), decoMat(0x4a3320));
+  nose.position.set(0, 1.45, 0.95); g.add(nose);
+  for (const dx of [-0.3, 0.3]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), decoMat(0x2b1d10));
+    eye.position.set(dx, 1.75, 0.72); g.add(eye);
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), decoMat(0xf5a7b8));
+    cheek.position.set(dx * 1.35, 1.4, 0.62); g.add(cheek);   // 腮红
+  }
+  // 头顶小蝴蝶结
+  const bow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), decoMat(0xff7fa8));
+  bow.position.set(0.35, 2.4, 0.1); bow.scale.set(1.6, 0.8, 0.6); g.add(bow);
+  return g;
+}
+function buildDecorations() {
+  if (decoGroup) return;
+  decoGroup = new THREE.Group();
+  const layers = [
+    { r: 11, yTop: 5.0,  n: 8 },
+    { r: 8,  yTop: 10.25, n: 6 },
+    { r: 5.2, yTop: 14.6, n: 3 },
+  ];
+  const makers = [makeStrawberry, makeCherry, makeCreamSwirl];
+  layers.forEach((L, li) => {
+    for (let i = 0; i < L.n; i++) {
+      const a = (i / L.n) * Math.PI * 2 + li * 0.5;
+      const d = makers[(i + li) % makers.length]();
+      const rr = L.r * 0.82;
+      d.position.set(Math.cos(a) * rr, L.yTop, Math.sin(a) * rr);
+      d.rotation.y = -a;
+      d.userData.base = d.position.y;
+      d.userData.popDelay = (li * L.n + i) * 0.05;
+      d.scale.setScalar(0.001);
+      decoGroup.add(d);
+    }
+  });
+  const bear = makeBear();
+  bear.position.set(1.6, 14.6, 1.2);
+  bear.rotation.y = -0.9;
+  bear.userData.base = 14.6;
+  bear.userData.popDelay = 1.6;
+  bear.scale.setScalar(0.001);
+  decoGroup.add(bear);
+  cakeGroup.add(decoGroup);
+  decoT = 0;
+}
+function updateDecorations(dt) {
+  if (!decoGroup || decoT < 0) return;
+  decoT += dt;
+  let allDone = true;
+  decoGroup.children.forEach(d => {
+    const t = decoT - d.userData.popDelay;
+    if (t < 0) { allDone = false; return; }
+    // 弹跳缓动（back-out）
+    const k = Math.min(1, t / 0.45);
+    const s = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
+    d.scale.setScalar(Math.max(0.001, s));
+    if (k < 1) allDone = false;
+  });
+  if (allDone) decoT = -1;   // 完成后不再逐帧更新
 }
 
 // ============================================================
@@ -996,6 +1116,9 @@ function stopSynthLoop() { clearTimeout(musicTimer); }
 
 function startMusic() {
   if (!initBgm()) return;
+  // ★ 用户全局静音（游戏页 M 键）则尊重其选择
+  let pref = 'on'; try { pref = localStorage.getItem('ofm_music') || 'on'; } catch (e) {}
+  if (pref === 'off') { const b = document.getElementById('btn-music'); if (b) b.textContent = '▶️ 播放'; return; }
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
   const setPlaying = () => {
     musicPlaying = true;
@@ -1019,6 +1142,7 @@ function armMusicUnlock() {
 }
 
 function toggleMusic() {
+  try { localStorage.setItem('ofm_music', musicPlaying ? 'off' : 'on'); } catch (e) {}
   if (!bgm || !bgmReady) { startMusic(); return; }
   if (musicPlaying) {
     musicPlaying = false;
@@ -1618,6 +1742,7 @@ function animate() {
   const dt = Math.min(0.05, t - lastFrameT);
   lastFrameT = t;
   updateBeatLevel();
+  updateDecorations(dt);   // ★ 装饰弹跳登场动画
 
   // 粒子凝聚成型（v2原逻辑：错峰螺旋汇聚）
   if (particles && revealing) {
@@ -1642,6 +1767,7 @@ function animate() {
       cakeSettlePulse = 1;
       revealCandles();
       cakeRevealed = true;
+      buildDecorations();   // ★ 草莓/樱桃/小熊随蛋糕成形弹跳登场
       updateHintByStage();
     }
   }

@@ -749,10 +749,7 @@ function bindUI() {
   document.getElementById('envelope').addEventListener('click', function() {
     this.classList.add('open');
     setTimeout(() => {
-      intro.classList.add('fade');
-      document.getElementById('title').classList.add('show');
-      document.getElementById('subtitle').classList.add('show');
-      location.href = 'prologue.html?c=' + Date.now();
+      location.href = 'game.html?c=' + Date.now();
     }, 900);
   });
 

@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎮 蛋糕大冒险</title>
+<link rel="icon" href="data:,">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#12071f;
+              font-family:"Microsoft YaHei",sans-serif; }
+  #wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  canvas { width:min(100vw, calc(100vh * 16 / 9)); height:auto;
+           box-shadow:0 0 60px rgba(180,80,255,.25); border-radius:8px; }
+  /* 触屏按钮 */
+  .tbtn {
+    position:fixed; z-index:30; width:64px; height:64px; border-radius:50%;
+    background:rgba(255,140,200,.18); border:1px solid rgba(255,160,210,.45);
+    color:#ffdcee; font-size:26px; user-select:none; -webkit-user-select:none;
+    display:none; align-items:center; justify-content:center; touch-action:none;
+  }
+  body.touch .tbtn { display:flex; }
+  #tL { left:18px; bottom:24px; } #tR { left:96px; bottom:24px; }
+  #tJ { right:22px; bottom:24px; width:76px; height:76px; }
+  /* 开始/通关浮层 */
+  .veil {
+    position:fixed; inset:0; z-index:40; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:20px;
+    background:rgba(10,4,20,.82); backdrop-filter:blur(6px); color:#ffe4f2;
+    text-align:center;
+  }
+  .veil h1 { font-size:30px; letter-spacing:3px; text-shadow:0 0 24px rgba(255,120,200,.8); }
+  .veil p { color:#b99ad0; font-size:14px; line-height:2; }
+  .veil button {
+    padding:14px 52px; border-radius:28px; border:1px solid rgba(255,180,220,.6);
+    background:linear-gradient(135deg,#ff8fbf,#f56fae); color:#fff;
+    font-size:18px; letter-spacing:3px; cursor:pointer;
+    box-shadow:0 6px 24px rgba(245,111,174,.5);
+  }
+  .veil button:hover { transform:scale(1.05); }
+  #winVeil, #startVeil { display:none; }
+  #startVeil.show, #winVeil.show { display:flex; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="gc" width="960" height="540"></canvas></div>
+
+<div class="tbtn" id="tL">◀</div>
+<div class="tbtn" id="tR">▶</div>
+<div class="tbtn" id="tJ">⤒</div>
+
+<div class="veil" id="startVeil">
+  <h1>🎮 蛋糕大冒险</h1>
+  <p>帮她跑过三个世界，收集爱心，抵达礼物盒<br>
+     最终大奖是——一个会发光的生日蛋糕 🎂<br><br>
+     电脑：← → / A D 移动 · 空格 / ↑ 跳跃<br>手机：用屏幕按钮 · 踩扁小怪物，别撞到它</p>
+  <button id="startBtn">开始冒险 ▶</button>
+</div>
+
+<div class="veil" id="winVeil">
+  <h1>🎂 蛋糕解锁！</h1>
+  <p id="winStats"></p>
+  <button id="cakeBtn">去领蛋糕 ✨</button>
+</div>
+
+<script>
+'use strict';
+/* ============================================================
+   平台跳跃小游戏：3关 · 收集爱心 · 踩怪 · 终点礼物盒 → 赢蛋糕
+   纯2D canvas，可自动化测试（window.__game）
+   ============================================================ */
+const W = 960, H = 540;
+const GRAV = 1500, SPEED = 260, JUMPV = 560;
+
+const cvs = document.getElementById('gc');
+const ctx = cvs.getContext('2d');
+
+/* ---------- 关卡数据 ---------- */
+const LEVELS = [
+  { // 第1关：糖果平原
+    name: '🍭 糖果平原', width: 2600,
+    ground: [[0,480,700],[820,480,600],[1540,480,1060]],
+    plats: [[300,380,140],[640,320,140],[1000,370,140],[1350,330,140],[1750,380,140],[2050,320,150]],
+    movers: [],
+    hearts: [[370,330],[710,270],[1070,320],[1420,280],[1820,330],[2120,270],[760,420],[1500,420]],
+    enemies: [],
+    goal: [2450,404], spawn: [60,400],
+  },
+  { // 第2关：云朵迷宫
+    name: '☁️ 云朵迷宫', width: 3000,
+    ground: [[0,480,500],[650,480,400],[1350,480,350],[1950,480,400],[2600,480,400]],
+    plats: [[250,380,120],[560,330,120],[900,360,120],[1500,370,120],[1780,410,110],[2150,360,120],[2430,400,110],[2750,380,120]],
+    movers: [[1080,430,120,'x',70]],   // x,y,w,轴,振幅
+    hearts: [[310,330],[620,280],[830,430],[960,310],[1140,380],[1560,320],[1830,360],[2210,310],[2480,350],[2810,330]],
+    enemies: [],
+    goal: [2880,404], spawn: [60,400],
+  },
+  { // 第3关：怪物花园
+    name: '👾 怪物花园', width: 3400,
+    ground: [[0,480,800],[950,480,700],[1800,480,600],[2550,480,850]],
+    plats: [[350,390,130],[700,340,130],[1150,380,130],[1500,330,130],[1950,380,130],[2300,340,120],[2800,380,130],[3100,330,130]],
+    movers: [],
+    hearts: [[410,340],[760,290],[1210,330],[1560,280],[2010,330],[2360,290],[2860,330],[3160,280],[1100,430],[2700,430]],
+    enemies: [[500,420,760],[1300,1000,1600],[2700,2600,3000]],  // x,min,max
+    goal: [3280,404], spawn: [60,400],
+  },
+];
+
+/* ---------- 运行时状态 ---------- */
+let li = 0, heartsGot = 0, totalHearts = 0;
+let state = 'start';   // start|play|levelclear|dead|win
+let msgT = 0, tG = 0;
+let camX = 0;
+let plats = [], movers = [], heartsR = [], enemiesR = [], goalR = null, level = null;
+const player = { x:60, y:400, w:30, h:42, vx:0, vy:0, ground:false, face:1, run:0 };
+const keys = { l:false, r:false, j:false };
+
+function loadLevel(i) {
+  li = i; level = LEVELS[i];
+  plats = level.ground.map(g => ({ x:g[0], y:g[1], w:g[2], h:H - g[1] + 40 }))
+        .concat(level.plats.map(p => ({ x:p[0], y:p[1], w:p[2], h:20 })));
+  movers = level.movers.map(m => ({ baseX:m[0], x:m[0], y:m[1], w:m[2], h:20, amp:m[4], ph:0 }));
+  heartsR = level.hearts.map(h => ({ x:h[0], y:h[1], got:false }));
+  enemiesR = level.enemies.map(e => ({ x:e[0], min:e[1], max:e[2], dir:1, spd:70, dead:false }));
+  goalR = { x:level.goal[0], y:level.goal[1], w:46, h:52 };
+  player.x = level.spawn[0]; player.y = level.spawn[1];
+  player.vx = 0; player.vy = 0; player.ground = false;
+  camX = 0; state = 'play';
+}
+
+/* ---------- 音效（WebAudio小合成器） ---------- */
+let AC = null;
+function beep(f1, f2, dur, type, vol) {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || 'square';
+    o.frequency.setValueAtTime(f1, AC.currentTime);
+    o.frequency.exponentialRampToValueAtTime(Math.max(30, f2), AC.currentTime + dur);
+    g.gain.setValueAtTime(vol || 0.12, AC.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001, AC.currentTime + dur);
+    o.connect(g); g.connect(AC.destination);
+    o.start(); o.stop(AC.currentTime + dur);
+  } catch (e) {}
+}
+const sfx = {
+  jump:  () => beep(280, 520, 0.15, 'square', 0.08),
+  heart: () => { beep(880, 880, 0.08, 'sine', 0.1); setTimeout(() => beep(1320, 1320, 0.1, 'sine', 0.1), 80); },
+  stomp: () => beep(220, 60, 0.18, 'sawtooth', 0.1),
+  dead:  () => beep(400, 80, 0.4, 'triangle', 0.12),
+  clear: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, f, 0.16, 'triangle', 0.1), i * 130)); },
+};
+
+/* ---------- 输入 ---------- */
+window.addEventListener('keydown', e => {
+  if (['ArrowLeft','a','A'].includes(e.key)) keys.l = true;
+  if (['ArrowRight','d','D'].includes(e.key)) keys.r = true;
+  if ([' ','ArrowUp','w','W'].includes(e.key)) { keys.j = true; e.preventDefault(); }
+});
+window.addEventListener('keyup', e => {
+  if (['ArrowLeft','a','A'].includes(e.key)) keys.l = false;
+  if (['ArrowRight','d','D'].includes(e.key)) keys.r = false;
+  if ([' ','ArrowUp','w','W'].includes(e.key)) keys.j = false;
+});
+function bindTouch(id, key) {
+  const el = document.getElementById(id);
+  const on = ev => { ev.preventDefault(); keys[key] = true; };
+  const off = ev => { ev.preventDefault(); keys[key] = false; };
+  el.addEventListener('touchstart', on, { passive:false });
+  el.addEventListener('touchend', off, { passive:false });
+  el.addEventListener('mousedown', on); el.addEventListener('mouseup', off);
+  el.addEventListener('mouseleave', off);
+}
+bindTouch('tL','l'); bindTouch('tR','r'); bindTouch('tJ','j');
+if ('ontouchstart' in window) document.body.classList.add('touch');
+
+/* ---------- 物理与逻辑 ---------- */
+const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+function tick(dt) {
+  tG += dt;
+  if (state === 'levelclear' || state === 'dead') {
+    msgT -= dt;
+    if (msgT <= 0) {
+      if (state === 'dead') { loadLevel(li); }
+      else if (li < LEVELS.length - 1) { loadLevel(li + 1); }
+      else { state = 'win'; showWin(); }
+    }
+    return;
+  }
+  if (state !== 'play') return;
+
+  // 移动平台先更新，站在上面的人跟着走
+  const allPlats = plats.concat(movers);
+  for (const m of movers) {
+    const nx = m.baseX + Math.sin(tG * 1.2 + m.ph) * m.amp;
+    if (player.ground && player.y + player.h >= m.y - 4 && player.y + player.h <= m.y + 8 &&
+        player.x + player.w > m.x && player.x < m.x + m.w) player.x += nx - m.x;
+    m.x = nx;
+  }
+
+  player.vx = (keys.r ? SPEED : 0) - (keys.l ? SPEED : 0);
+  if (player.vx) { player.face = Math.sign(player.vx); player.run += dt * 14; }
+  player.vy += GRAV * dt;
+  if (player.vy > 900) player.vy = 900;
+
+  // X 轴移动 + 碰撞
+  player.x += player.vx * dt;
+  if (player.x < 0) player.x = 0;
+  if (player.x > level.width - player.w) player.x = level.width - player.w;
+  for (const p of allPlats) {
+    if (overlap(player, p)) {
+      if (player.vx > 0) player.x = p.x - player.w;
+      else if (player.vx < 0) player.x = p.x + p.w;
+    }
+  }
+
+  // Y 轴移动 + 碰撞
+  const prevBottom = player.y + player.h;
+  player.y += player.vy * dt;
+  player.ground = false;
+  for (const p of allPlats) {
+    if (overlap(player, p)) {
+      if (player.vy > 0 && prevBottom <= p.y + 6) {
+        player.y = p.y - player.h; player.vy = 0; player.ground = true;
+      } else if (player.vy < 0) { player.y = p.y + p.h; player.vy = 0; }
+      else { player.y = p.y - player.h; player.vy = 0; player.ground = true; }
+    }
+  }
+
+  // 跳
+  if (keys.j && player.ground) { player.vy = -JUMPV; player.ground = false; sfx.jump(); }
+
+  // 掉落死亡
+  if (player.y > H + 80) { state = 'dead'; msgT = 1.2; sfx.dead(); return; }
+
+  // 爱心
+  for (const h of heartsR) {
+    if (!h.got && Math.abs(player.x + 15 - h.x) < 30 && Math.abs(player.y + 21 - h.y) < 34) {
+      h.got = true; heartsGot++; sfx.heart();
+    }
+  }
+
+  // 怪物
+  for (const e of enemiesR) {
+    if (e.dead) continue;
+    e.x += e.dir * e.spd * dt;
+    if (e.x < e.min) { e.x = e.min; e.dir = 1; }
+    if (e.x > e.max) { e.x = e.max; e.dir = -1; }
+    const eb = { x:e.x - 16, y:452, w:32, h:28 };
+    if (overlap(player, eb)) {
+      if (player.vy > 60 && player.y + player.h < eb.y + 16) {
+        e.dead = true; player.vy = -380; sfx.stomp();
+      } else { state = 'dead'; msgT = 1.2; sfx.dead(); return; }
+    }
+  }
+
+  // 终点礼物
+  if (goalR && overlap(player, goalR)) {
+    state = 'levelclear'; msgT = 1.5; sfx.clear();
+    return;
+  }
+
+  camX = Math.max(0, Math.min(level.width - W, player.x - W * 0.35));
+}
+
+/* ---------- 绘制 ---------- */
+function drawGirl(x, y) {
+  ctx.save();
+  ctx.translate(x + 15, y + 21);
+  ctx.scale(player.face, 1);
+  const running = Math.abs(player.vx) > 10 && player.ground;
+  const leg = running ? Math.sin(player.run) * 7 : 0;
+  const bob = running ? Math.abs(Math.sin(player.run)) * 2 : Math.sin(tG * 2) * 1.2;
+  ctx.translate(0, -bob);
+
+  // 腿
+  ctx.strokeStyle = '#ffd9c0'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(-5, 8); ctx.lineTo(-5 - leg, 21); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(5, 8); ctx.lineTo(5 + leg, 21); ctx.stroke();
+  // 裙子
+  ctx.fillStyle = '#ff8fbf';
+  ctx.beginPath(); ctx.moveTo(-13, 12); ctx.lineTo(13, 12); ctx.lineTo(8, -6); ctx.lineTo(-8, -6); ctx.closePath(); ctx.fill();
+  // 上身
+  ctx.fillStyle = '#ffd1e8'; ctx.fillRect(-7, -12, 14, 8);
+  // 手臂
+  ctx.strokeStyle = '#ffd1e8'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-7, -10); ctx.lineTo(-12 - leg * 0.4, 0); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(7, -10); ctx.lineTo(12 + leg * 0.4, 0); ctx.stroke();
+  // 头
+  ctx.fillStyle = '#ffe3d0'; ctx.beginPath(); ctx.arc(0, -20, 10, 0, Math.PI * 2); ctx.fill();
+  // 双马尾粉发
+  ctx.fillStyle = '#ff9ecb';
+  ctx.beginPath(); ctx.arc(0, -23, 10, Math.PI, 2 * Math.PI); ctx.fill();
+  ctx.beginPath(); ctx.arc(-11, -20, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(11, -20, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-14, -12, 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(14, -12, 3.5, 0, Math.PI * 2); ctx.fill();
+  // 眼睛+腮红+微笑
+  ctx.fillStyle = '#4a2b4d';
+  ctx.beginPath(); ctx.arc(3, -20, 1.6, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-3, -20, 1.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,140,170,.5)';
+  ctx.beginPath(); ctx.arc(7, -16, 2.4, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(-7, -16, 2.4, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#4a2b4d'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.arc(0, -16, 3.5, 0.2, Math.PI - 0.2); ctx.stroke();
+  ctx.restore();
+}
+
+function render() {
+  // 天空
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#2a1445'); sky.addColorStop(0.7, '#170b2c'); sky.addColorStop(1, '#12071f');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  // 远景月亮+星
+  ctx.fillStyle = 'rgba(255,240,200,.9)';
+  ctx.beginPath(); ctx.arc(W - 120 - camX * 0.05, 80, 26, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.5)';
+  for (let i = 0; i < 40; i++) {
+    const sx = ((i * 251) % 960), sy = (i * 97) % 300;
+    ctx.fillRect(sx, sy, 2, 2);
+  }
+  // 远山
+  ctx.fillStyle = '#1d0f33';
+  ctx.beginPath(); ctx.moveTo(0, H);
+  for (let x = 0; x <= W; x += 40) ctx.lineTo(x, 380 + Math.sin((x + camX * 0.25) * 0.006) * 60);
+  ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+
+  ctx.save();
+  ctx.translate(-Math.round(camX), 0);
+  const allPlats = plats.concat(movers);
+  // 平台（奶油糖块风）
+  for (const p of allPlats) {
+    if (p.x + p.w < camX - 50 || p.x > camX + W + 50) continue;
+    ctx.fillStyle = '#6b3f8f'; ctx.fillRect(p.x, p.y, p.w, Math.min(p.h, H - p.y));
+    ctx.fillStyle = '#ff9ecb'; ctx.fillRect(p.x, p.y, p.w, 8);
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    for (let x = p.x + 8; x < p.x + p.w - 4; x += 26) ctx.fillRect(x, p.y + 2, 4, 3);
+  }
+  // 爱心
+  ctx.font = '26px serif'; ctx.textAlign = 'center';
+  for (const h of heartsR) {
+    if (h.got) continue;
+    const bob = Math.sin(tG * 3 + h.x * 0.05) * 4;
+    ctx.fillText('💖', h.x, h.y + bob);
+  }
+  // 怪物
+  for (const e of enemiesR) {
+    if (e.dead) continue;
+    ctx.fillStyle = '#a06bff';
+    ctx.beginPath(); ctx.arc(e.x, 466, 16, Math.PI, 2 * Math.PI); ctx.fill();
+    ctx.fillRect(e.x - 16, 466, 32, 12);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(e.x - 5, 460, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(e.x + 5, 460, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3a1d5e';
+    ctx.beginPath(); ctx.arc(e.x - 5 + e.dir * 1.5, 460, 2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(e.x + 5 + e.dir * 1.5, 460, 2, 0, Math.PI * 2); ctx.fill();
+  }
+  // 终点礼物盒
+  if (goalR) {
+    const g = goalR;
+    ctx.fillStyle = '#ff5f8a'; ctx.fillRect(g.x, g.y + 14, g.w, g.h - 14);
+    ctx.fillStyle = '#ffd166'; ctx.fillRect(g.x + g.w/2 - 5, g.y + 14, 10, g.h - 14);
+    ctx.fillStyle = '#ff8fbf'; ctx.fillRect(g.x - 4, g.y + 6, g.w + 8, 12);
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath(); ctx.arc(g.x + g.w/2 - 8, g.y + 4, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(g.x + g.w/2 + 8, g.y + 4, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.font = '18px serif';
+    ctx.fillText('🎁', g.x + g.w/2, g.y - 6 + Math.sin(tG * 4) * 3);
+  }
+  // 主角
+  drawGirl(player.x, player.y);
+  ctx.restore();
+
+  // HUD
+  ctx.textAlign = 'left'; ctx.font = 'bold 20px "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, W, 40);
+  ctx.fillStyle = '#ffdcee';
+  ctx.fillText(`💖 × ${heartsGot}`, 18, 27);
+  ctx.textAlign = 'center';
+  ctx.fillText(level ? level.name : '', W/2, 27);
+  ctx.textAlign = 'right';
+  ctx.fillText(`第 ${li + 1} / ${LEVELS.length} 关`, W - 18, 27);
+
+  // 状态横幅
+  ctx.textAlign = 'center';
+  if (state === 'levelclear') {
+    ctx.font = 'bold 44px "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#ffe4f2';
+    ctx.fillText(li < LEVELS.length - 1 ? '🎉 过关！' : '🏆 全部通关！', W/2, H/2);
+  } else if (state === 'dead') {
+    ctx.font = 'bold 34px "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#ffb3c8';
+    ctx.fillText('哎呀，再试一次 💪', W/2, H/2);
+  }
+}
+
+/* ---------- 主循环 ---------- */
+let last = 0;
+function loop(ts) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.033, (ts - last) / 1000 || 0.016);
+  last = ts;
+  tick(dt);
+  render();
+}
+
+/* ---------- 开始/胜利 ---------- */
+function showWin() {
+  const v = document.getElementById('winVeil');
+  document.getElementById('winStats').textContent =
+    `收集爱心 ${heartsGot} / ${totalHearts} 💖 用时 ${Math.round(tG)} 秒`;
+  v.classList.add('show');
+}
+document.getElementById('startBtn').addEventListener('click', () => {
+  document.getElementById('startVeil').classList.remove('show');
+  totalHearts = LEVELS.reduce((s, L) => s + L.hearts.length, 0);
+  heartsGot = 0; tG = 0;
+  loadLevel(0);
+  beep(440, 440, 0.01, 'sine', 0.01);   // 解锁音频
+  requestAnimationFrame(loop);
+});
+document.getElementById('cakeBtn').addEventListener('click', () => {
+  location.href = 'index.html?auto=1&c=' + Date.now();
+});
+
+// 开发/测试模式：?dev=1 直接开始游戏
+const DEV = new URLSearchParams(location.search).get('dev') === '1';
+if (DEV) {
+  document.getElementById('startVeil').classList.remove('show');
+  totalHearts = LEVELS.reduce((s, L) => s + L.hearts.length, 0);
+  loadLevel(0);
+  requestAnimationFrame(loop);
+} else {
+  document.getElementById('startVeil').classList.add('show');
+}
+
+/* ---------- 自动化测试接口 ---------- */
+window.__game = {
+  player, keys, tick, loadLevel,
+  state: () => state, hearts: () => heartsGot, levelIdx: () => li,
+  goGoal: () => { if (goalR) { player.x = goalR.x; player.y = goalR.y; } },
+  teleport: (x, y) => { player.x = x; player.y = y; },
+};
+</script>
+</body>
+</html>

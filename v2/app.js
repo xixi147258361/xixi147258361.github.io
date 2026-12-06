@@ -1696,11 +1696,9 @@ function presentMemory(item) {
     vidEl.onerror = () => { if (seq === vidSeq) cap.textContent = '⚠️ 视频加载失败：' + baseName(item.url); };
     vidEl.preload = 'auto';
     vidEl.src = item.url;
-    // ★ 关键：play() 必须在点击手势的同步调用栈里发起（放进 onloadedmetadata 会被
-    //   浏览器判定"非用户手势"而拒绝 → 视频永远不播）。未就绪时调用会被挂起，就绪后自动播。
-    vidEl.currentTime = 0;
+    // ★ 关键：play() 必须在点击手势的同步调用栈里发起，且发起后绝不能再调 load()
+    //   （load() 会重置媒体元素、取消刚挂起的播放请求 → 视频只能手点原生播放键）
     vidEl.play().catch(() => {});
-    vidEl.load();
   } else {
     vidSeq++;
     vidEl.onloadedmetadata = null; vidEl.onerror = null;

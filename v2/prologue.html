@@ -16,10 +16,10 @@
   .film { font-size:52px; animation:spin 2.4s linear infinite; }
   @keyframes spin { to { transform:rotateY(360deg); } }
   #veil p { color:#b9a7d0; font-size:15px; letter-spacing:3px; }
-  #startBtn { display:none; padding:15px 44px; border-radius:28px; border:1px solid rgba(255,180,220,.6);
-    background:linear-gradient(135deg,#ff8fbf,#f97bb0); color:#fff; font-size:18px; letter-spacing:3px;
-    cursor:pointer; box-shadow:0 8px 26px rgba(255,110,170,.5); }
-  #startBtn.ready { display:inline-block; animation:breath 2s ease-in-out infinite; }
+  #startBtn { display:none; width:78px; height:78px; border-radius:50%; border:1px solid rgba(255,180,220,.6);
+    background:linear-gradient(135deg,#ff8fbf,#f97bb0); color:#fff; font-size:30px;
+    cursor:pointer; box-shadow:0 8px 26px rgba(255,110,170,.5); padding:0 0 0 6px; }
+  #startBtn.ready { display:flex; align-items:center; justify-content:center; animation:breath 2s ease-in-out infinite; }
   @keyframes breath { 50% { transform:scale(1.05); } }
   #skip { position:fixed; right:18px; bottom:18px; z-index:9;
           padding:10px 26px; border-radius:22px; border:1px solid rgba(255,180,220,.5);
@@ -50,7 +50,7 @@
 <div id="veil">
   <div class="film">🎬</div>
   <p id="veilTxt">预告片缓冲中 0%</p>
-  <button id="startBtn">▶ 点我开始观看（有声）</button>
+  <button id="startBtn">▶</button>
 </div>
 <div class="sub" id="sub"></div>
 <div id="soundHint">🔊 点一下屏幕开启声音</div>

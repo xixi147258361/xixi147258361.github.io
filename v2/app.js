@@ -90,7 +90,7 @@ const MELODIES = {
 let memoryItems = [], memCursor = 0;
 let meteors = [], meteorGroup = null, memoryOpen = false;
 const MEM_SPAN_X = 90, MEM_SPAN_Y_TOP = 55;
-const MAX_MEM_METEORS = 4;
+const MAX_MEM_METEORS = 8;
 
 // C1 翻转卡片 DOM
 let cardFrontFn = null, cardBackText = '';
@@ -100,15 +100,48 @@ let cardFrontFn = null, cardBackText = '';
 
 // G7 烟花阵型 & T3 打字烟花队列（提前声明：animate 首帧即访问，避免TDZ）
 let fwQueue = [];
-let typeWords = [], typingIdx = -1;
-let spellChain = [];   // 排队待拼的词
-let spellRow = 24, spellRowCount = 0;   // 当前词所在层 + 已拼词计数
+let spellWords = [];
+
+let snowPts = null, snowData = null;   // 雪花（init 早期访问，提前声明）
 
 init();
 animate();
 
 // ============================================================
 // 初始化
+
+// ★ 雪花：整屏轻轻飘落的细雪，与流星同框
+function buildSnow() {
+  const N = 260;
+  const pos = new Float32Array(N * 3);
+  snowData = [];
+  for (let i = 0; i < N; i++) {
+    pos[i*3]   = (Math.random() - 0.5) * 150;
+    pos[i*3+1] = Math.random() * 72 - 10;
+    pos[i*3+2] = -8 - Math.random() * 58;
+    snowData.push({ vy: 1.1 + Math.random() * 1.7, sway: Math.random() * 6.28, amp: 0.5 + Math.random() * 1.3 });
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    size: 0.42, color: 0xd8e6ff, transparent: true, opacity: 0.5,
+    depthWrite: false, map: makeCircleTexture(), blending: THREE.AdditiveBlending,
+  });
+  snowPts = new THREE.Points(geo, mat);
+  scene.add(snowPts);
+}
+function updateSnow(dt, t) {
+  if (!snowPts) return;
+  const arr = snowPts.geometry.attributes.position.array;
+  for (let i = 0; i < snowData.length; i++) {
+    const d = snowData[i];
+    arr[i*3+1] -= d.vy * dt;
+    arr[i*3]   += Math.sin(t * 0.7 + d.sway) * d.amp * dt;
+    if (arr[i*3+1] < -16) { arr[i*3+1] = 62 + Math.random() * 8; arr[i*3] = (Math.random() - 0.5) * 150; }
+  }
+  snowPts.geometry.attributes.position.needsUpdate = true;
+}
+
 // ============================================================
 function init() {
   scene = new THREE.Scene();
@@ -130,6 +163,7 @@ function init() {
 
   buildStarfield();
   buildQinYuConstellation();
+  buildSnow();
   buildLights();
   buildParticleCake();
   buildCandlesAndFlames();
@@ -236,8 +270,8 @@ function buildQinYuConstellation() {
     for (let x = 0; x < 512; x += step) {
       if (img[(y * 512 + x) * 4 + 3] > 128) {
         pos.push(
-          -64 + (x / 512) * 36 + (Math.random() - 0.5) * 0.22,
-          22 - (y / 256) * 18 + (Math.random() - 0.5) * 0.22,
+          -92 + (x / 512) * 50 + (Math.random() - 0.5) * 0.26,
+          26 - (y / 256) * 24 + (Math.random() - 0.5) * 0.26,
           -55 + (Math.random() - 0.5) * 3
         );
       }
@@ -246,7 +280,7 @@ function buildQinYuConstellation() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   const mat = new THREE.PointsMaterial({
-    size: 0.55, color: 0xfff0b8, transparent: true, opacity: 0.8,
+    size: 0.75, color: 0xfff0b8, transparent: true, opacity: 0.8,
     blending: THREE.AdditiveBlending, depthWrite: false, map: makeCircleTexture(),
   });
   qyStars = new THREE.Points(geo, mat);
@@ -762,34 +796,24 @@ function updateFireworks() {
   });
 }
 
-// T3 烟花打字：逐字母在蛋糕上方炸出，大字号悬停，全部完成后统一缓退
-// ★ 双层布局：第一个词低一点贴近蛋糕，第二个词高一层，互不遮挡
+// T3 烟花打字：两个词同时开打、逐字母快炸；全部就位后停留十余秒，再一起缓缓淡出
 function fireworksSpell(word) {
-  spellChain.push(word);
-  if (typingIdx === -1) startNextSpell();
-}
-
-function startNextSpell() {
-  if (!spellChain.length) { typingIdx = -1; return; }
-  typeWords = spellChain.shift().split('');
-  spellRow = SPELL_ROWS[Math.min(spellRowCount, SPELL_ROWS.length - 1)];
-  spellRowCount++;
-  typingIdx = 0;
+  const row = SPELL_ROWS[Math.min(spellWords.length, SPELL_ROWS.length - 1)];
+  spellWords.push({ chars: word.split(''), idx: 0, row });
 }
 
 function updateTypingFireworks() {
-  if (typingIdx < 0 || typingIdx >= typeWords.length) return;
-  const ch = typeWords[typingIdx];
-  const x = (typingIdx - (typeWords.length-1)/2) * 9;   // 字距
-  launchLetterFirework(x, spellRow, -4);
-  spawnWishSprite(ch === ' ' ? '·' : ch.toUpperCase(), { big: true, hover: true, x, y: spellRow, z: -4 });
-  typingIdx++;
-  if (typingIdx >= typeWords.length) {
-    typingIdx = -1;               // 暂停闸门（animate 不再推进）
-    setTimeout(() => {            // 停留后接下一词 / 全部完成则统一淡出
-      if (spellChain.length) startNextSpell();
-      else finishHoverLetters();
-    }, 2600);
+  for (const w of spellWords) {
+    if (w.idx >= w.chars.length) continue;
+    const ch = w.chars[w.idx];
+    const x = (w.idx - (w.chars.length - 1) / 2) * 9;   // 字距
+    launchLetterFirework(x, w.row, -4);
+    spawnWishSprite(ch === ' ' ? '·' : ch.toUpperCase(), { big: true, hover: true, x, y: w.row, z: -4 });
+    w.idx++;
+  }
+  if (spellWords.length && spellWords.every(w => w.idx >= w.chars.length)) {
+    spellWords = [];                       // 全部就位
+    setTimeout(finishHoverLetters, 14000); // 停留14秒 → 同时淡出（慢速）
   }
 }
 
@@ -1199,7 +1223,7 @@ function blowOutCandles() {
     showWishText('🎉 蜡烛熄灭！看夜空在写字 ✨');
     fireworksSpell('HAPPY');
     fireworksSpell('BIRTHDAY');       // 排队：HAPPY 悬停完成后接着拼
-    autoFireworks(3);
+    autoFireworks(24);   // ★ 烟花持续约12秒
     updateHintByStage();
   }, 400);
 }
@@ -1405,8 +1429,8 @@ function nextMemory() {
 function initMeteorField() {
   meteorGroup = new THREE.Group();
   scene.add(meteorGroup);
-  const interval = innerWidth > 1920 ? 1300 : innerWidth > 1440 ? 1500 : 1700;
-  setInterval(() => { if (meteors.length < 14) spawnMeteor(); }, interval);
+  const interval = innerWidth > 1920 ? 700 : innerWidth > 1440 ? 850 : 950;   // ★ 流星翻倍
+  setInterval(() => { if (meteors.length < 26) spawnMeteor(); }, interval);
   spawnMeteor(); setTimeout(spawnMeteor, 500); setTimeout(spawnMeteor, 1000);
   setTimeout(spawnMeteor, 1500); setTimeout(spawnMeteor, 2000);
 }
@@ -1494,7 +1518,7 @@ function makeBubbleTexture(item) {
 function spawnMeteor() {
   if (!meteorGroup) return;
   const withMemory = memoryItems.length > 0 &&
-    meteors.filter(m => m.item).length < MAX_MEM_METEORS && Math.random() < 0.55;
+    meteors.filter(m => m.item).length < MAX_MEM_METEORS && Math.random() < 0.62;
   const item = withMemory ? nextMemory() : null;
 
   const dir = new THREE.Vector3(-1, -0.28 - Math.random() * 0.14, (Math.random() - 0.5) * 0.4).normalize();
@@ -1862,7 +1886,7 @@ function updateWishes() {
     if (w.hover) {
       // 悬停阶段完全不透明；收到收令后才缓慢淡出（每帧-0.004 ≈ 4秒褪完）
       if (w.fadeOut) {
-        w.sprite.material.opacity = Math.max(0, w.sprite.material.opacity - 0.004);
+        w.sprite.material.opacity = Math.max(0, w.sprite.material.opacity - 0.0016);   // ★ 一起慢淡出
         if (w.sprite.material.opacity <= 0) {
           scene.remove(w.sprite);
           w.sprite.material.map.dispose(); w.sprite.material.dispose();
@@ -2060,16 +2084,16 @@ function animate() {
 
   updateWishes();
   updateMeteors(dt);
+  updateSnow(dt, t);
   updateSparkles(dt);
   updateCompliments();
 
-  // T3 打字烟花节奏：每 0.9 秒放一个字母
-  if (typingIdx >= 0 && typingIdx < typeWords.length) {
+  // T3 打字烟花节奏：两个词并行，每 0.3 秒各进一个字母（出现快）
+  if (spellWords.length) {
     typingGate += dt;
-    if (typingGate > 0.9) { typingGate = 0; updateTypingFireworks(); }
-  } else if (typingIdx === -1 && spellChain.length) {
-    startNextSpell();   // 兜底重启（正常路径走 setTimeout，防卡死）
+    if (typingGate > 0.3) { typingGate = 0; updateTypingFireworks(); }
   }
+
 
   updateFireworks();
   if (composer) composer.render(); else renderer.render(scene, camera);

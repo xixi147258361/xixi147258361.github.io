@@ -120,7 +120,7 @@ function init() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   // G6 电影级色调映射（ACES：暗部偏紫、亮部暖金不过曝）
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.22;
+  renderer.toneMappingExposure = 1.05;   // ★ 整体亮度收一点，装饰更清晰
   renderer.shadowMap.enabled = true;            // ★ 装饰物投影需要
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.getElementById('scene-container').appendChild(renderer.domElement);
@@ -145,7 +145,7 @@ function setupComposer() {
     composer = new THREE.EffectComposer(renderer);
     composer.addPass(new THREE.RenderPass(scene, camera));
     bloomPass = new THREE.UnrealBloomPass(
-      new THREE.Vector2(innerWidth, innerHeight), 0.85, 0.6, 0.32);
+      new THREE.Vector2(innerWidth, innerHeight), 0.7, 0.6, 0.45);   // ★ 强度降、阈值升：蜡烛不再糊成一片强光
     composer.addPass(bloomPass);
   } catch (e) { console.warn('Bloom 不可用，回退普通渲染', e); composer = null; }
 }
@@ -232,21 +232,70 @@ function buildLights() {
 }
 
 // ============================================================
-// 蛋糕装饰：草莓 / 樱桃 / 奶油裱花 / 小熊（蛋糕成形后弹跳出现）
+// 蛋糕装饰：草莓 / 樱桃 / 奶油裱花 / 小熊（渐变纹理 + 不规则摆放）
 // ============================================================
 // decoGroup/decoT 状态变量已提前到文件顶部（TDZ 防复发）
+let _decoTex = null;
+function _mkTex(draw) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  draw(g);
+  return new THREE.CanvasTexture(c);
+}
+function decoTextures() {
+  if (_decoTex) return _decoTex;
+  _decoTex = {
+    berry: _mkTex(g => {   // 草莓：上亮下暗 + 金色籽
+      const grad = g.createLinearGradient(0, 0, 0, 128);
+      grad.addColorStop(0, '#ff7d94'); grad.addColorStop(0.5, '#e0294c'); grad.addColorStop(1, '#8f0e28');
+      g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+      g.fillStyle = '#ffe9a8';
+      for (let i = 0; i < 30; i++) {
+        g.beginPath(); g.ellipse(Math.random() * 124, Math.random() * 124, 1.8, 3, 0.5, 0, Math.PI * 2); g.fill();
+      }
+    }),
+    cherry: _mkTex(g => {  // 樱桃：高光偏左上，球体立刻立体
+      const grad = g.createRadialGradient(42, 38, 6, 64, 64, 96);
+      grad.addColorStop(0, '#ff9a9a'); grad.addColorStop(0.3, '#d92b3c'); grad.addColorStop(1, '#6e0a18');
+      g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+    }),
+    cream: _mkTex(g => {   // 奶油：粉色渐变 + 裱花弧线
+      const grad = g.createRadialGradient(64, 44, 8, 64, 96, 116);
+      grad.addColorStop(0, '#ffeef5'); grad.addColorStop(0.55, '#ffb3d1'); grad.addColorStop(1, '#ef7fae');
+      g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 3;
+      for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(64, 132, 36 + i * 24, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); }
+    }),
+    fur: _mkTex(g => {     // 熊：棕色毛绒颗粒
+      g.fillStyle = '#a86a34'; g.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 160; i++) {
+        g.fillStyle = Math.random() < .5 ? 'rgba(226,168,96,.5)' : 'rgba(120,72,32,.5)';
+        g.fillRect(Math.random() * 126, Math.random() * 126, 2, 4);
+      }
+    }),
+    belly: _mkTex(g => {
+      const grad = g.createRadialGradient(64, 60, 8, 64, 64, 84);
+      grad.addColorStop(0, '#f8e8cc'); grad.addColorStop(1, '#d8bc94');
+      g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+    }),
+  };
+  return _decoTex;
+}
 function decoMat(color, emissive) {
-  // Phong：有受光面+高光+投影 → 立体感；emissive 兜底保证暗景下颜色依旧饱和
-  return new THREE.MeshPhongMaterial({ color, emissive: emissive !== undefined ? emissive : color, emissiveIntensity: 0.28, shininess: 60 });
+  return new THREE.MeshPhongMaterial({ color, emissive: emissive !== undefined ? emissive : color, emissiveIntensity: 0.10, shininess: 50, specular: 0x222222 });
+}
+function decoMapMat(map, emissive) {
+  return new THREE.MeshPhongMaterial({ map, emissive: emissive || 0x000000, emissiveIntensity: 0.10, shininess: 50, specular: 0x2a2a2a });
 }
 function decoShadow(obj) { obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return obj; }
 function makeStrawberry() {
+  const T = decoTextures();
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 10), decoMat(0xd21f3c, 0x8a1020));
-  body.rotation.x = Math.PI;   // 尖端朝下
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 12), decoMapMat(T.berry, 0x3a0612));
+  body.rotation.x = Math.PI;
   g.add(body);
-  for (let i = 0; i < 5; i++) {   // 萼片
-    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.4, 4), decoMat(0x2f9e4f, 0x1a5c2e));
+  for (let i = 0; i < 5; i++) {
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.4, 4), decoMat(0x2f9e4f, 0x123f1e));
     const a = (i / 5) * Math.PI * 2;
     leaf.position.set(Math.cos(a) * 0.3, 0.72, Math.sin(a) * 0.3);
     leaf.rotation.x = Math.cos(a) * 0.6; leaf.rotation.z = -Math.sin(a) * 0.6;
@@ -255,55 +304,56 @@ function makeStrawberry() {
   return decoShadow(g);
 }
 function makeCherry() {
+  const T = decoTextures();
   const g = new THREE.Group();
   for (const dx of [-0.45, 0.45]) {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), decoMat(0xc2202e, 0x701018));
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), decoMapMat(T.cherry, 0x2a0508));
     b.position.set(dx, 0.35, 0); g.add(b);
-    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    sh.position.set(dx - 0.14, 0.55, 0.28); g.add(sh);   // 高光点
   }
-  const stem = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 6, 12, Math.PI), decoMat(0x6b4a2b, 0x3a2816));
-  stem.position.y = 0.9; stem.rotation.z = 0; g.add(stem);
+  const stem = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 6, 12, Math.PI), decoMat(0x6b4a2b, 0x241608));
+  stem.position.y = 0.9; g.add(stem);
   return decoShadow(g);
 }
 function makeCreamSwirl() {
+  const T = decoTextures();
   const g = new THREE.Group();
   for (let i = 0; i < 3; i++) {
-    const s = new THREE.Mesh(new THREE.SphereGeometry(0.34 - i * 0.08, 10, 8), decoMat(0xffb3d1, 0xd96f9c));  // ★ 粉色奶油，不再和蛋糕同色
-    s.position.y = i * 0.26; g.add(s);
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.36 - i * 0.09, 12, 10), decoMapMat(T.cream, 0x331320));
+    s.position.y = i * 0.27; g.add(s);
   }
   return decoShadow(g);
 }
 function makeBear() {
+  const T = decoTextures();
   const g = new THREE.Group();
-  const fur = decoMat(0xb5773d, 0x7a4c22);   // ★ 更深的焦糖棕，夜空下也醒目
-  const cream = decoMat(0xf3dcb8, 0xc9a878);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 12), fur);
+  const fur = () => decoMapMat(T.fur, 0x1c1006);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.85, 16, 14), fur());
   head.position.y = 1.55; g.add(head);
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 12), fur);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 14), fur());
   body.position.y = 0.55; body.scale.y = 0.9; g.add(body);
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), cream);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), decoMapMat(T.belly, 0x221a0e));
   belly.position.set(0, 0.5, 0.42); g.add(belly);
   for (const dx of [-0.62, 0.62]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), fur);
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), fur());
     ear.position.set(dx, 2.25, 0); g.add(ear);
-    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), decoMat(0xf0b7c8));
+    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), decoMat(0xf0b7c8, 0x4d2c3a));
     inner.position.set(dx, 2.25, 0.18); g.add(inner);
-    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), fur);
+    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), fur());
     arm.position.set(dx * 1.1, 0.75, 0.3); g.add(arm);
   }
-  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), cream);
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), decoMapMat(T.belly, 0x221a0e));
   snout.position.set(0, 1.35, 0.72); snout.scale.set(1.15, 0.85, 0.8); g.add(snout);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), decoMat(0x4a3320));
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), decoMat(0x4a3320, 0x120a04));
   nose.position.set(0, 1.45, 0.95); g.add(nose);
   for (const dx of [-0.3, 0.3]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), decoMat(0x2b1d10));
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), decoMat(0x2b1d10, 0x000000));
     eye.position.set(dx, 1.75, 0.72); g.add(eye);
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), decoMat(0xf5a7b8));
-    cheek.position.set(dx * 1.35, 1.4, 0.62); g.add(cheek);   // 腮红
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    glint.position.set(dx + 0.04, 1.79, 0.79); g.add(glint);
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), decoMat(0xf5a7b8, 0x4d2c3a));
+    cheek.position.set(dx * 1.35, 1.4, 0.62); g.add(cheek);
   }
-  // 头顶小蝴蝶结
-  const bow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), decoMat(0xff7fa8));
+  const bow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), decoMat(0xff7fa8, 0x5c1030));
   bow.position.set(0.35, 2.4, 0.1); bow.scale.set(1.6, 0.8, 0.6); g.add(bow);
   return decoShadow(g);
 }
@@ -311,29 +361,35 @@ function buildDecorations() {
   if (decoGroup) return;
   decoGroup = new THREE.Group();
   const layers = [
-    { r: 11, yTop: 5.0,  n: 8 },
+    { r: 11, yTop: 5.0,   n: 8 },
     { r: 8,  yTop: 10.25, n: 6 },
     { r: 5.2, yTop: 14.6, n: 3 },
   ];
   const makers = [makeStrawberry, makeCherry, makeCreamSwirl];
+  let k = 0;
   layers.forEach((L, li) => {
     for (let i = 0; i < L.n; i++) {
-      const a = (i / L.n) * Math.PI * 2 + li * 0.5;
-      const d = makers[(i + li) % makers.length]();
-      const rr = L.r * 0.82;
-      d.position.set(Math.cos(a) * rr, L.yTop, Math.sin(a) * rr);
-      d.rotation.y = -a;
+      // ★ 不规则摆放：角度抖动 + 半径起伏 + 类型随机，避免机器式等分
+      const a = (i / L.n) * Math.PI * 2 + li * 0.9 + (Math.random() - 0.5) * (Math.PI * 2 / L.n) * 0.85;
+      const rr = L.r * (0.66 + Math.random() * 0.24);
+      const d = makers[(k++ + Math.floor(Math.random() * 2)) % makers.length]();
+      d.position.set(Math.cos(a) * rr, L.yTop + (Math.random() - 0.5) * 0.3, Math.sin(a) * rr);
+      d.rotation.y = -a + (Math.random() - 0.5) * 0.8;
+      d.rotation.z = (Math.random() - 0.5) * 0.4;
+      d.rotation.x = (Math.random() - 0.5) * 0.25;
       d.userData.base = d.position.y;
-      d.userData.popDelay = (li * L.n + i) * 0.05;
+      d.userData.sc = 0.78 + Math.random() * 0.5;
+      d.userData.popDelay = (li * L.n + i) * 0.06 + Math.random() * 0.05;
       d.scale.setScalar(0.001);
       decoGroup.add(d);
     }
   });
   const bear = makeBear();
-  bear.position.set(1.6, 14.6, 1.2);
-  bear.rotation.y = -0.9;
+  bear.position.set(1.5 + (Math.random() - 0.5), 14.6, 1.1 + (Math.random() - 0.5));
+  bear.rotation.y = -0.9 + (Math.random() - 0.5) * 0.5;
   bear.userData.base = 14.6;
-  bear.userData.popDelay = 1.6;
+  bear.userData.sc = 1.05;
+  bear.userData.popDelay = 1.7;
   bear.scale.setScalar(0.001);
   decoGroup.add(bear);
   cakeGroup.add(decoGroup);
@@ -346,13 +402,12 @@ function updateDecorations(dt) {
   decoGroup.children.forEach(d => {
     const t = decoT - d.userData.popDelay;
     if (t < 0) { allDone = false; return; }
-    // 弹跳缓动（back-out）
     const k = Math.min(1, t / 0.45);
     const s = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
-    d.scale.setScalar(Math.max(0.001, s));
+    d.scale.setScalar(Math.max(0.001, s * d.userData.sc));
     if (k < 1) allDone = false;
   });
-  if (allDone) decoT = -1;   // 完成后不再逐帧更新
+  if (allDone) decoT = -1;
 }
 
 // ============================================================
@@ -412,7 +467,7 @@ function buildParticleCake() {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
 
   const mat = new THREE.PointsMaterial({
-    size: 0.42, vertexColors: true, transparent: true, opacity: 0.95,
+    size: 0.42, vertexColors: true, transparent: true, opacity: 0.85,
     blending: THREE.AdditiveBlending, depthWrite: false, map: makeCircleTexture(),
   });
 
@@ -475,7 +530,7 @@ function buildCandlesAndFlames() {
       map: makeFlameTexture('#ff9d3f'), transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending, opacity: 0,
     }));
-    outer.scale.set(1.6, 2.2, 1);
+    outer.scale.set(1.35, 1.9, 1);
     outer.position.set(x, yTop + 3.1, z);
     outer.visible = false;
     flameGroup.add(outer);
@@ -484,7 +539,7 @@ function buildCandlesAndFlames() {
       map: makeFlameTexture('#fff6c8'), transparent: true, depthWrite: false,
       blending: THREE.AdditiveBlending, opacity: 0,
     }));
-    inner.scale.set(0.8, 1.2, 1);
+    inner.scale.set(0.68, 1.05, 1);
     inner.position.set(x, yTop + 2.9, z);
     inner.visible = false;
     flameGroup.add(inner);
@@ -722,7 +777,7 @@ function endBlow(e) {
     blowOutCandles();
   } else {
     // 没吹够：火苗晃一晃，鼓励再来
-    flames.forEach(f => { f.outer.material.opacity = 1; });
+    flames.forEach(f => { f.outer.material.opacity = 0.85; });
     const tip = document.getElementById('blow-tip');
     tip.textContent = '💨 差一点点，按住再用力吹！';
     tip.classList.add('show');
@@ -1842,8 +1897,8 @@ function animate() {
     flames.forEach(f => {
       f.body.material.opacity = candleFade;
       f.outer.visible = true; f.inner.visible = true;
-      f.outer.material.opacity = candleFade;
-      f.inner.material.opacity = candleFade;
+      f.outer.material.opacity = candleFade * 0.85;
+      f.inner.material.opacity = candleFade * 0.85;
     });
   }
 
@@ -1855,9 +1910,9 @@ function animate() {
     const beatBoost = 1 + beatLevel * 0.9;
     flames.forEach(f => {
       const s = (1 + Math.sin(t * 12 + f.phase) * 0.15) * beatBoost;
-      f.outer.scale.set(1.6 * s, 2.2 * s, 1);
-      f.inner.scale.set(0.8 * s, 1.2 * s, 1);
-      f.outer.position.y = f.baseY + Math.sin(t * 8 + f.phase) * 0.08 + beatLevel * 0.4;
+      f.outer.scale.set(1.35 * s, 1.9 * s, 1);
+      f.inner.scale.set(0.68 * s, 1.05 * s, 1);
+      f.outer.position.y = f.baseY + Math.sin(t * 8 + f.phase) * 0.08 + beatLevel * 0.2;
     });
   }
 

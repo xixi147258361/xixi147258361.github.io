@@ -49,8 +49,8 @@
 
 <div class="veil" id="startVeil">
   <h1>🎮 蛋糕大冒险</h1>
-  <p>用她的样子做了个小人儿，帮她跑过三个世界<br>
-     收集 💖，抵达礼物盒，最终大奖是会发光的生日蛋糕 🎂<br><br>
+  <p>收集 💖，抵达礼物盒，最终大奖是会发光的生日蛋糕 🎂<br>
+     <b style="color:#ffd166">✨ 集满全部爱心，还有隐藏彩蛋等着你</b><br><br>
      🖥 电脑：← → / A D 移动 · 空格 / ↑ 跳跃（<b>可二段跳！</b>）<br>
      📱 手机：屏幕按钮，点两下跳更高<br>
      💪 掉下去会在最近的安全点复活，慢慢来</p>
@@ -60,6 +60,10 @@
 <div class="veil" id="winVeil">
   <h1>🎂 蛋糕解锁！</h1>
   <p id="winStats"></p>
+  <p id="allHearts" style="display:none;color:#ffd166;font-size:17px;line-height:1.9;margin-top:6px">
+     🏆 <b>全收集达成！解锁隐藏彩蛋</b><br>
+     蛋糕上的小熊已经悄悄替你藏好了一个愿望 ✨<br>
+     <span style="color:#ff9ecb;font-size:14px">（去蛋糕那里，看看它头顶的蝴蝶结）</span></p>
   <button id="cakeBtn">去领蛋糕 ✨</button>
 </div>
 
@@ -523,6 +527,25 @@ function loop(ts) {
 function showWin() {
   document.getElementById('winStats').textContent = `收集爱心 ${heartsGot}/${totalHearts} 💖 用时 ${Math.round(tG)} 秒`;
   document.getElementById('winVeil').classList.add('show');
+  // ★ 全爱心隐藏彩蛋：金色横幅 + 爱心雨
+  if (heartsGot >= totalHearts) {
+    document.getElementById('allHearts').style.display = 'block';
+    for (let i = 0; i < 26; i++) {
+      const h = document.createElement('div');
+      h.textContent = Math.random() < .5 ? '💖' : '✨';
+      h.style.cssText = 'position:fixed;z-index:50;pointer-events:none;font-size:' +
+        (14 + Math.random() * 22) + 'px;left:' + (Math.random() * 100) + 'vw;top:-40px;' +
+        'transition:transform 2.6s cubic-bezier(.2,.6,.4,1),opacity 2.6s;';
+      document.body.appendChild(h);
+      requestAnimationFrame(() => {
+        h.style.transform = 'translateY(' + (innerHeight + 80) + 'px) rotate(' + (Math.random() * 360 - 180) + 'deg)';
+        h.style.opacity = '0';
+      });
+      setTimeout(() => h.remove(), 2900);
+    }
+  } else {
+    document.getElementById('allHearts').style.display = 'none';
+  }
 }
 document.getElementById('startBtn').addEventListener('click', () => {
   document.getElementById('startVeil').classList.remove('show');

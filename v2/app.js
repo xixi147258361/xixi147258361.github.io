@@ -234,7 +234,8 @@ function buildLights() {
 }
 
 // ============================================================
-// 蛋糕装饰：草莓 / 樱桃 / 奶油裱花 / 小熊（渐变纹理 + 不规则摆放）
+// 蛋糕装饰：车削草莓 / 樱桃对 / 彩色裱花 / 蓝莓串 / 爱心 / 小熊
+// （渐变纹理 + 不规则摆放 + 低发光）
 // ============================================================
 // decoGroup/decoT 状态变量已提前到文件顶部（TDZ 防复发）
 let _decoTex = null;
@@ -247,26 +248,38 @@ function _mkTex(draw) {
 function decoTextures() {
   if (_decoTex) return _decoTex;
   _decoTex = {
-    berry: _mkTex(g => {   // 草莓：上亮下暗 + 金色籽
+    berry: _mkTex(g => {   // 草莓：上亮下暗 + 金籽
       const grad = g.createLinearGradient(0, 0, 0, 128);
-      grad.addColorStop(0, '#ff7d94'); grad.addColorStop(0.5, '#e0294c'); grad.addColorStop(1, '#8f0e28');
+      grad.addColorStop(0, '#ff8296'); grad.addColorStop(0.45, '#e0294c'); grad.addColorStop(1, '#7c0c24');
       g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
       g.fillStyle = '#ffe9a8';
-      for (let i = 0; i < 30; i++) {
-        g.beginPath(); g.ellipse(Math.random() * 124, Math.random() * 124, 1.8, 3, 0.5, 0, Math.PI * 2); g.fill();
+      for (let i = 0; i < 34; i++) {
+        g.beginPath(); g.ellipse(Math.random() * 124, Math.random() * 124, 1.6, 2.8, 0.5, 0, Math.PI * 2); g.fill();
       }
     }),
-    cherry: _mkTex(g => {  // 樱桃：高光偏左上，球体立刻立体
-      const grad = g.createRadialGradient(42, 38, 6, 64, 64, 96);
-      grad.addColorStop(0, '#ff9a9a'); grad.addColorStop(0.3, '#d92b3c'); grad.addColorStop(1, '#6e0a18');
+    cherry: _mkTex(g => {  // 樱桃亮红：偏移高光
+      const grad = g.createRadialGradient(40, 34, 5, 64, 64, 96);
+      grad.addColorStop(0, '#ffb0b0'); grad.addColorStop(0.25, '#e8324a'); grad.addColorStop(1, '#6e0a18');
       g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
     }),
-    cream: _mkTex(g => {   // 奶油：粉色渐变 + 裱花弧线
-      const grad = g.createRadialGradient(64, 44, 8, 64, 96, 116);
-      grad.addColorStop(0, '#ffeef5'); grad.addColorStop(0.55, '#ffb3d1'); grad.addColorStop(1, '#ef7fae');
+    cherry2: _mkTex(g => { // 樱桃深红
+      const grad = g.createRadialGradient(44, 36, 5, 64, 64, 96);
+      grad.addColorStop(0, '#ff8f8f'); grad.addColorStop(0.3, '#b31f36'); grad.addColorStop(1, '#4a0610');
       g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
-      g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 3;
-      for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(64, 132, 36 + i * 24, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); }
+    }),
+    blue: _mkTex(g => {    // 蓝莓：蓝紫+白霜
+      const grad = g.createRadialGradient(46, 40, 6, 64, 64, 92);
+      grad.addColorStop(0, '#aebcff'); grad.addColorStop(0.35, '#4a56b8'); grad.addColorStop(1, '#181d55');
+      g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+      g.fillStyle = 'rgba(255,255,255,.16)';
+      for (let i = 0; i < 26; i++) g.fillRect(Math.random() * 128, Math.random() * 128, 3, 3);
+    }),
+    cream: _mkTex(g => {   // 裱花：白底渐变+旋纹（材质色再染色）
+      const grad = g.createRadialGradient(64, 40, 8, 64, 96, 116);
+      grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.6, '#ffeef5'); grad.addColorStop(1, '#f0c9dc');
+      g.fillStyle = grad; g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = 'rgba(200,150,180,.4)'; g.lineWidth = 3;
+      for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(64, 136, 34 + i * 24, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); }
     }),
     fur: _mkTex(g => {     // 熊：棕色毛绒颗粒
       g.fillStyle = '#a86a34'; g.fillRect(0, 0, 128, 128);
@@ -286,21 +299,25 @@ function decoTextures() {
 function decoMat(color, emissive) {
   return new THREE.MeshPhongMaterial({ color, emissive: emissive !== undefined ? emissive : color, emissiveIntensity: 0.10, shininess: 50, specular: 0x222222 });
 }
-function decoMapMat(map, emissive) {
-  return new THREE.MeshPhongMaterial({ map, emissive: emissive || 0x000000, emissiveIntensity: 0.10, shininess: 50, specular: 0x2a2a2a });
+function decoMapMat(map, emissive, tint) {
+  const m = new THREE.MeshPhongMaterial({ map, emissive: emissive || 0x000000, emissiveIntensity: 0.10, shininess: 60, specular: 0x3a3a3a });
+  if (tint !== undefined) m.color.setHex(tint);
+  return m;
 }
 function decoShadow(obj) { obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return obj; }
 function makeStrawberry() {
   const T = decoTextures();
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 12), decoMapMat(T.berry, 0x3a0612));
-  body.rotation.x = Math.PI;
+  // ★ 车削轮廓：宽肩收尖，真实草莓形
+  const prof = [[0.05,0.72],[0.24,0.64],[0.44,0.48],[0.54,0.24],[0.5,-0.06],[0.4,-0.36],[0.26,-0.6],[0.1,-0.78],[0.02,-0.86]]
+    .map(p => new THREE.Vector2(p[0], p[1]));
+  const body = new THREE.Mesh(new THREE.LatheGeometry(prof, 16), decoMapMat(T.berry, 0x3a0612));
   g.add(body);
-  for (let i = 0; i < 5; i++) {
-    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.4, 4), decoMat(0x2f9e4f, 0x123f1e));
-    const a = (i / 5) * Math.PI * 2;
-    leaf.position.set(Math.cos(a) * 0.3, 0.72, Math.sin(a) * 0.3);
-    leaf.rotation.x = Math.cos(a) * 0.6; leaf.rotation.z = -Math.sin(a) * 0.6;
+  for (let i = 0; i < 6; i++) {
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.42, 4), decoMat(0x2f9e4f, 0x123f1e));
+    const a = (i / 6) * Math.PI * 2 + 0.3;
+    leaf.position.set(Math.cos(a) * 0.22, 0.8, Math.sin(a) * 0.22);
+    leaf.rotation.x = Math.cos(a) * 0.9; leaf.rotation.z = -Math.sin(a) * 0.9;
     g.add(leaf);
   }
   return decoShadow(g);
@@ -308,21 +325,56 @@ function makeStrawberry() {
 function makeCherry() {
   const T = decoTextures();
   const g = new THREE.Group();
-  for (const dx of [-0.45, 0.45]) {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), decoMapMat(T.cherry, 0x2a0508));
-    b.position.set(dx, 0.35, 0); g.add(b);
-  }
-  const stem = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 6, 12, Math.PI), decoMat(0x6b4a2b, 0x241608));
-  stem.position.y = 0.9; g.add(stem);
+  const pos = [[-0.45, 0.28], [0.5, 0.44]];
+  pos.forEach((p, i) => {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 12), decoMapMat(i ? T.cherry2 : T.cherry, 0x2a0508));
+    b.position.set(p[0], p[1], 0); b.scale.set(1, 0.94, 1); g.add(b);
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.8, 6), decoMat(0x6b4a2b, 0x241608));
+    st.position.set(p[0] * 0.55, p[1] + 0.72, 0);
+    st.rotation.z = -p[0] * 0.6;
+    g.add(st);
+  });
+  const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), decoMat(0x3fae5c, 0x1a5c2e));
+  leaf.scale.set(1.6, 0.22, 0.8); leaf.position.set(0.5, 1.18, 0.05); leaf.rotation.z = -0.5;
+  g.add(leaf);
   return decoShadow(g);
 }
 function makeCreamSwirl() {
   const T = decoTextures();
   const g = new THREE.Group();
+  // ★ 随机马卡龙色：粉/奶黄/薄荷/薰衣草
+  const cols = [0xffb3d1, 0xfff0b8, 0xbfe8ff, 0xdcc8ff];
+  const c = cols[Math.floor(Math.random() * cols.length)];
+  const radii = [0.4, 0.3, 0.21];
   for (let i = 0; i < 3; i++) {
-    const s = new THREE.Mesh(new THREE.SphereGeometry(0.36 - i * 0.09, 12, 10), decoMapMat(T.cream, 0x331320));
-    s.position.y = i * 0.27; g.add(s);
+    const s = new THREE.Mesh(new THREE.SphereGeometry(radii[i], 12, 10), decoMapMat(T.cream, 0x181018, c));
+    s.position.y = i * 0.28 + 0.1; g.add(s);
   }
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.32, 8), decoMapMat(T.cream, 0x181018, c));
+  tip.position.y = 1.06; tip.rotation.z = 0.4; g.add(tip);
+  return decoShadow(g);
+}
+function makeBlueberry() {
+  const T = decoTextures();
+  const g = new THREE.Group();
+  const pos = [[0, 0.26, 0], [-0.3, 0.12, 0.16], [0.28, 0.14, -0.18]];
+  for (const p of pos) {
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), decoMapMat(T.blue, 0x0a0a2a));
+    b.position.set(p[0], p[1], p[2]); g.add(b);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.12, 0.07, 6), decoMat(0x2a2a5a, 0x0a0a1e));
+    cap.position.set(p[0], p[1] + 0.25, p[2]); g.add(cap);
+  }
+  return decoShadow(g);
+}
+function makeHeart() {
+  const g = new THREE.Group();
+  const c = Math.random() < 0.5 ? 0xe0406a : 0x8a5a2b;   // 粉心 / 巧克力心
+  const m = decoMat(c, c);
+  const l = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), m); l.position.set(-0.2, 0.34, 0); g.add(l);
+  const r = new THREE.Mesh(new THREE.SphereGeometry(0.26, 12, 10), m); r.position.set(0.2, 0.34, 0); g.add(r);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.62, 10), m);
+  tip.rotation.x = Math.PI; tip.position.set(0, -0.02, 0); g.add(tip);
+  g.children.forEach(ch => { ch.scale.z = 0.55; });
   return decoShadow(g);
 }
 function makeBear() {
@@ -363,24 +415,23 @@ function buildDecorations() {
   if (decoGroup) return;
   decoGroup = new THREE.Group();
   const layers = [
-    { r: 11, yTop: 5.0,   n: 8 },
-    { r: 8,  yTop: 10.25, n: 6 },
+    { r: 11, yTop: 5.0,   n: 9 },
+    { r: 8,  yTop: 10.25, n: 7 },
     { r: 5.2, yTop: 14.6, n: 3 },
   ];
-  const makers = [makeStrawberry, makeCherry, makeCreamSwirl];
-  let k = 0;
+  const makers = [makeStrawberry, makeCherry, makeCreamSwirl, makeBlueberry, makeHeart];
   layers.forEach((L, li) => {
     for (let i = 0; i < L.n; i++) {
-      // ★ 不规则摆放：角度抖动 + 半径起伏 + 类型随机，避免机器式等分
+      // ★ 不规则摆放：角度抖动 + 半径起伏 + 类型随机
       const a = (i / L.n) * Math.PI * 2 + li * 0.9 + (Math.random() - 0.5) * (Math.PI * 2 / L.n) * 0.85;
-      const rr = L.r * (0.66 + Math.random() * 0.24);
-      const d = makers[(k++ + Math.floor(Math.random() * 2)) % makers.length]();
+      const rr = L.r * (0.64 + Math.random() * 0.26);
+      const d = makers[Math.floor(Math.random() * makers.length)]();
       d.position.set(Math.cos(a) * rr, L.yTop + (Math.random() - 0.5) * 0.3, Math.sin(a) * rr);
-      d.rotation.y = -a + (Math.random() - 0.5) * 0.8;
+      d.rotation.y = -a + (Math.random() - 0.5) * 0.9;
       d.rotation.z = (Math.random() - 0.5) * 0.4;
       d.rotation.x = (Math.random() - 0.5) * 0.25;
       d.userData.base = d.position.y;
-      d.userData.sc = 0.78 + Math.random() * 0.5;
+      d.userData.sc = 0.75 + Math.random() * 0.55;
       d.userData.popDelay = (li * L.n + i) * 0.06 + Math.random() * 0.05;
       d.scale.setScalar(0.001);
       decoGroup.add(d);
@@ -952,6 +1003,10 @@ function bindUI() {
   }
   document.getElementById('envelope').addEventListener('click', function() {
     this.classList.add('open');
+    // ★ 把当前音乐进度交给预告片页，声画同步接力
+    try {
+      if (musicPlaying && bgm) sessionStorage.setItem('ofm_bgm', JSON.stringify({ src: bgm.src, t: bgm.currentTime, on: true }));
+    } catch (e) {}
     setTimeout(() => {
       location.href = 'prologue.html?c=' + Date.now();   // ★ 先看60秒冒险预告片，播完自动进游戏
     }, 900);
@@ -1048,13 +1103,16 @@ function autoResumeIfNeeded() {
   document.getElementById('title').classList.add('show');
   document.getElementById('subtitle').classList.add('show');
   // 导航后无用户手势；且 bindUI 早于 bgm 声明（TDZ），推迟到下一宏任务再试放
-  // ★ 游戏页交接过来的 bgm：接管 audio 元素，从断点无缝续播
-  const handoff = window.__BGM_HANDOFF__;
-  if (handoff && handoff.src) {
+  // ★ 游戏页交接过来的音乐进度：接管 audio，从断点无缝续播
+  let hb = null;
+  try { hb = JSON.parse(sessionStorage.getItem('ofm_bgm') || 'null'); sessionStorage.removeItem('ofm_bgm'); } catch (e) {}
+  if (hb && hb.src && hb.on !== false) {
     try {
       const el = document.getElementById('bgm');
       if (el) {
-        el.src = handoff.src; el.volume = handoff.vol || BGM_VOLUME;
+        el.src = hb.src; el.volume = BGM_VOLUME;
+        const seek = () => { try { el.currentTime = hb.t || 0; } catch (e) {} };
+        if (el.readyState >= 1) seek(); else el.addEventListener('loadedmetadata', seek, { once: true });
         el.play().then(() => {
           musicPlaying = true;
           const b = document.getElementById('btn-music'); if (b) b.textContent = '⏸️ 暂停';
@@ -1125,12 +1183,14 @@ async function loadMemoryManifest() {
     memoryItems = (j.items || []).filter(x => x.url && x.type);
     console.log('回忆清单加载：' + memoryItems.length + ' 项');
     preloadAllThumbs();
+    preloadFullMedia();     // ★ 全部大图+视频后台预热
   } catch (e) {
     // file:// 下 fetch 被 CORS 拦；回退到页面内联的 __MANIFEST__（离线包用）
     if (typeof window !== 'undefined' && window.__MANIFEST__) {
       memoryItems = (window.__MANIFEST__.items || []).filter(x => x.url && x.type);
       console.log('回忆清单（内联）加载：' + memoryItems.length + ' 项');
       preloadAllThumbs();
+      preloadFullMedia();
     } else {
       console.warn('manifest.json 加载失败，流星不挂回忆', e); memoryItems = [];
     }
@@ -1147,6 +1207,28 @@ function preloadAllThumbs() {
     setTimeout(() => { const im = new Image(); im.src = it.thumb; }, delay);
     delay += 120;
   }
+}
+
+// ★ 全量预热：所有大图 + 所有视频在后台悄悄进缓存（体积无所谓，点开秒显）
+let mediaWarmed = false;
+function preloadFullMedia() {
+  if (mediaWarmed) return;
+  mediaWarmed = true;
+  let delay = 800;
+  for (const it of memoryItems) {
+    if (it.type !== 'image' || !it.url) continue;
+    setTimeout(() => { const im = new Image(); im.src = it.url; }, delay);
+    delay += 150;
+  }
+  const vids = memoryItems.filter(it => it.type === 'video' && it.url);
+  let i = 0;
+  const warmNext = () => {
+    if (i >= vids.length) return;
+    fetch(vids[i++].url).then(r => r.blob())
+      .then(() => setTimeout(warmNext, 400))
+      .catch(() => setTimeout(warmNext, 400));
+  };
+  setTimeout(warmNext, 2500);   // 图片先行，视频随后，串行不抢带宽
 }
 
 function initBgm() {

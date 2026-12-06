@@ -133,11 +133,17 @@ function loadLevel(i) {
 
 /* ---------- 音效 ---------- */
 let AC = null;
-// ★ 背景音乐：与蛋糕页同一条（原曲），跨页连续播放（localStorage 记用户开关）
-const bgmEl = new Audio('../pro/bgm.mp3');
+// ★ 背景音乐：接力上一页进度（sessionStorage 跨导航），全程同曲不断档
+let savedBgm = null;
+try { savedBgm = JSON.parse(sessionStorage.getItem('ofm_bgm') || 'null'); } catch (e) {}
+const bgmEl = new Audio(savedBgm && savedBgm.src ? savedBgm.src : '../pro/bgm.mp3');
 bgmEl.loop = true; bgmEl.volume = 0.15; bgmEl.preload = 'auto';
+if (savedBgm && savedBgm.t > 1) bgmEl.addEventListener('loadedmetadata', () => {
+  try { bgmEl.currentTime = savedBgm.t; } catch (e) {}
+}, { once: true });
 let musicOn = true;
 try { musicOn = localStorage.getItem('ofm_music') !== 'off'; } catch (e) {}
+if (savedBgm && savedBgm.on === false) musicOn = false;
 if (musicOn) {
   const tryPlay = () => bgmEl.play().catch(() => {});
   tryPlay();   // 从上一页手势延续时可能直接成功
@@ -555,15 +561,9 @@ document.getElementById('startBtn').addEventListener('click', () => {
   requestAnimationFrame(loop);
 });
 document.getElementById('cakeBtn').addEventListener('click', () => {
-  // ★ 把 bgm 元素交给下一跳的蛋糕页无缝续播（同源窗口内有效）
-  try {
-    window.name = 'ofm-music';
-    const s = document.createElement('script');
-    s.id = '__bgmEl__';
-    s.textContent = 'window.__BGM_HANDOFF__=' + JSON.stringify({ src: bgmEl.src, time: bgmEl.currentTime, vol: bgmEl.volume });
-    document.body.appendChild(s);
-    location.href = 'index.html?auto=1&c=' + Date.now();
-  } catch (e) { location.href = 'index.html?auto=1&c=' + Date.now(); }
+  // ★ 音乐进度交接给蛋糕页（sessionStorage 跨导航存活）
+  try { sessionStorage.setItem('ofm_bgm', JSON.stringify({ src: bgmEl.src, t: bgmEl.currentTime, on: musicOn })); } catch (e) {}
+  location.href = 'index.html?auto=1&c=' + Date.now();
 });
 
 const DEV = new URLSearchParams(location.search).get('dev') === '1';

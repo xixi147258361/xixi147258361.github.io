@@ -11,17 +11,24 @@
   #wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
   video { width:100%; height:100%; object-fit:contain; background:#000; outline:none; }
   #veil { position:fixed; inset:0; background:#050510; display:flex; flex-direction:column;
-          align-items:center; justify-content:center; gap:18px; z-index:5; transition:opacity .6s; }
+          align-items:center; justify-content:center; gap:20px; z-index:5; transition:opacity .6s; }
   #veil.hide { opacity:0; pointer-events:none; }
   .film { font-size:52px; animation:spin 2.4s linear infinite; }
   @keyframes spin { to { transform:rotateY(360deg); } }
   #veil p { color:#b9a7d0; font-size:15px; letter-spacing:3px; }
+  #startBtn { display:none; padding:15px 44px; border-radius:28px; border:1px solid rgba(255,180,220,.6);
+    background:linear-gradient(135deg,#ff8fbf,#f97bb0); color:#fff; font-size:18px; letter-spacing:3px;
+    cursor:pointer; box-shadow:0 8px 26px rgba(255,110,170,.5); }
+  #startBtn.ready { display:inline-block; animation:breath 2s ease-in-out infinite; }
+  @keyframes breath { 50% { transform:scale(1.05); } }
   #skip { position:fixed; right:18px; bottom:18px; z-index:9;
           padding:10px 26px; border-radius:22px; border:1px solid rgba(255,180,220,.5);
           background:rgba(20,10,40,.55); color:#ffd1e8; font-size:15px; letter-spacing:2px;
           cursor:pointer; backdrop-filter:blur(4px); }
   #skip:active { transform:scale(.96); }
-  /* ★ 侧边字幕：放在人物对侧的空旷区，柔和卡片风 */
+  #soundHint { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); z-index:9;
+    color:#ffd1e8; background:rgba(20,10,40,.6); padding:8px 18px; border-radius:18px; font-size:14px;
+    letter-spacing:2px; display:none; border:1px solid rgba(255,180,220,.4); }
   .sub { position:fixed; z-index:8; max-width:34vw; padding:12px 18px; border-radius:14px;
          color:#fff; font-size:clamp(15px,2.1vw,22px); font-weight:600; line-height:1.6;
          letter-spacing:1px; text-shadow:0 2px 8px rgba(0,0,0,.6);
@@ -38,27 +45,87 @@
 </head>
 <body>
 <div id="wrap">
-  <video id="q" src="quest.mp4" playsinline autoplay preload="auto"></video>
+  <video id="q" src="quest.mp4" playsinline autoplay muted preload="auto"></video>
 </div>
-<div id="veil"><div class="film">🎬</div><p id="veilTxt">冒险预告片缓冲中…</p></div>
+<div id="veil">
+  <div class="film">🎬</div>
+  <p id="veilTxt">预告片缓冲中 0%</p>
+  <button id="startBtn">▶ 点我开始观看（有声）</button>
+</div>
 <div class="sub" id="sub"></div>
+<div id="soundHint">🔊 点一下屏幕开启声音</div>
 <button id="skip">跳过 ▶|</button>
 <script>
-  // ★ 背景音乐线延续（与全站同曲）：更轻
-  const bgmEl = new Audio('../pro/bgm.mp3');
-  bgmEl.loop = true; bgmEl.volume = 0.10; bgmEl.preload = 'auto';
-  let musicOn = true;
-  try { musicOn = localStorage.getItem('ofm_music') !== 'off'; } catch (e) {}
-  if (musicOn) {
-    const tryPlay = () => bgmEl.play().catch(() => {});
-    tryPlay();
-    document.addEventListener('pointerdown', tryPlay, { once: true });
-  }
-
   const v = document.getElementById('q');
   const veil = document.getElementById('veil');
+  const veilTxt = document.getElementById('veilTxt');
+  const startBtn = document.getElementById('startBtn');
+  const soundHint = document.getElementById('soundHint');
 
-  // ★ 字幕时间轴（对应画面，放人物对侧的空旷区）
+  // ★ 背景音乐：优先接力上一页进度（sessionStorage 跨导航存活），真同步不断档
+  const bgmEl = new Audio('../pro/bgm.mp3');
+  bgmEl.loop = true; bgmEl.volume = 0.10; bgmEl.preload = 'auto';
+  let savedBgm = null;
+  try { savedBgm = JSON.parse(sessionStorage.getItem('ofm_bgm') || 'null'); } catch (e) {}
+  let musicOn = true;
+  try { musicOn = localStorage.getItem('ofm_music') !== 'off'; } catch (e) {}
+  if (savedBgm) {
+    if (savedBgm.src) bgmEl.src = savedBgm.src;
+    if (savedBgm.on === false) musicOn = false;
+    if (savedBgm.t > 1) bgmEl.addEventListener('loadedmetadata', () => {
+      try { bgmEl.currentTime = savedBgm.t; } catch (e) {}
+    }, { once: true });
+  }
+
+  // ★ 静音自动播（浏览器永不拦截）+ 缓冲进度显示；点按钮才开声音正式"开始"
+  v.addEventListener('progress', () => {
+    try {
+      if (v.duration && v.buffered.length) {
+        const pct = Math.min(100, Math.round(v.buffered.end(v.buffered.length - 1) / v.duration * 100));
+        veilTxt.textContent = '预告片缓冲中 ' + pct + '%';
+        if (pct >= 20) startBtn.classList.add('ready');
+      }
+    } catch (e) {}
+  });
+  v.addEventListener('loadeddata', () => startBtn.classList.add('ready'));
+
+  let started = false;
+  function begin() {
+    if (started) return;
+    started = true;
+    veil.classList.add('hide');
+    v.muted = false;
+    v.play().catch(() => {});
+    if (musicOn) bgmEl.play().catch(() => {});
+  }
+  startBtn.addEventListener('click', begin);
+
+  // 12 秒没点：静音自动放下去，绝不卡死在封面
+  setTimeout(() => {
+    if (!started) {
+      started = true;
+      veil.classList.add('hide');
+      v.play().catch(() => {});
+      if (musicOn) soundHint.style.display = 'block';
+    }
+  }, 12000);
+  // 播放中任意点击：开声音 + 起音乐
+  document.addEventListener('click', () => {
+    if (!started) return;
+    v.muted = false;
+    if (musicOn) bgmEl.play().catch(() => {});
+    soundHint.style.display = 'none';
+  });
+
+  // ★ 导航前把音乐进度交接给下一页
+  function goGame() {
+    try { sessionStorage.setItem('ofm_bgm', JSON.stringify({ src: bgmEl.src, t: bgmEl.currentTime, on: musicOn })); } catch (e) {}
+    location.href = 'game.html?c=' + Date.now();
+  }
+  v.addEventListener('ended', goGame);
+  document.getElementById('skip').addEventListener('click', goGame);
+
+  // ★ 字幕：rAF 驱动，放人物对侧空旷区
   const SUBS = [
     { t0: 1.5, t1: 8.5,  side: 'left',  txt: '嘿！看到那个 PRESS START 了吗<br>——那是给你一个人的冒险入口' },
     { t0: 10,  t1: 16.5, side: 'right', txt: '这一关的任务很简单：<br>收集所有的好运，一个都不许漏' },
@@ -69,7 +136,6 @@
   ];
   const subEl = document.getElementById('sub');
   let curIdx = -1;
-  // ★ 用 rAF 驱动字幕（timeupdate 频率低且部分环境不触发，rAF 更稳更跟手）
   (function subLoop() {
     requestAnimationFrame(subLoop);
     const t = v.currentTime || 0;
@@ -80,29 +146,12 @@
     if (idx === -1) { subEl.classList.remove('on'); return; }
     subEl.classList.remove('on');
     setTimeout(() => {
-      if (curIdx !== idx) return;   // 期间已切走就不渲染旧的
+      if (curIdx !== idx) return;
       subEl.innerHTML = SUBS[idx].txt;
       subEl.classList.remove('left', 'right');
       subEl.classList.add(SUBS[idx].side, 'on');
     }, 160);
   })();
-
-  function goGame() { location.href = 'game.html?c=' + Date.now(); }
-  v.addEventListener('ended', goGame);
-  document.getElementById('skip').addEventListener('click', goGame);
-  document.addEventListener('click', function once() {
-    v.play().catch(() => {});
-    document.removeEventListener('click', once);
-  });
-
-  // ★ 卡顿解法：等整段缓冲完成(canplaythrough)才撤遮罩开始看，避免边下边播的掉帧
-  v.addEventListener('canplaythrough', () => veil.classList.add('hide'));
-  v.addEventListener('error', () => {
-    document.getElementById('veilTxt').textContent = '视频加载失败，直接带你进游戏…';
-    setTimeout(goGame, 1800);
-  });
-  // 兜底：12 秒还没缓冲完（极慢网络）也放行，宁可稍卡不让干等
-  setTimeout(() => { veil.classList.add('hide'); if (v.paused) { v.muted = true; v.play().catch(() => {}); } }, 12000);
 </script>
 </body>
 </html>

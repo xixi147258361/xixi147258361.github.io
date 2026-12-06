@@ -49,8 +49,8 @@
 
 <div class="veil" id="startVeil">
   <h1>🎮 蛋糕大冒险</h1>
-  <p>收集 💖，抵达礼物盒，最终大奖是会发光的生日蛋糕 🎂<br>
-     <b style="color:#ffd166">✨ 集满全部爱心，会有专属惊喜</b><br><br>
+  <p>收集 🪙，抵达礼物盒，最终大奖是会发光的生日蛋糕 🎂<br>
+     <b style="color:#ffd166">✨ 集满全部金币，会有专属惊喜</b><br><br>
      🖥 电脑：← → / A D 移动 · 空格 / ↑ 跳跃（<b>可二段跳！</b>）<br>
      📱 手机：屏幕按钮，点两下跳更高<br>
      💪 掉下去会在最近的安全点复活，慢慢来</p>
@@ -63,7 +63,7 @@
   <p id="allHearts" style="display:none;color:#ffd166;font-size:17px;line-height:1.9;margin-top:6px">
      🏆 <b>全收集达成！蛋糕上的专属小熊已就位 🐻</b><br>
      它会替你许一个悄悄愿望 ✨<br>
-     <span style="color:#ff9ecb;font-size:14px">（少一颗爱心，它就会躲起来哦）</span></p>
+     <span style="color:#ff9ecb;font-size:14px">（少一枚金币，它就会躲起来哦）</span></p>
   <button id="cakeBtn">去领蛋糕 ✨</button>
 </div>
 
@@ -122,7 +122,7 @@ let tipT = 0, tipText = '';
 let idleT = 0, lastNag = 0;
 const FALL_LINES = ['掉坑啦？这局地心引力赢了 🌍','哎呀，笨笨，前面有个洞 😝','没关系，坑里又长不出蛋糕 ✨','这坑我记下了，回头替你填平 😤'];
 const MONSTER_LINES = ['被发现了！它说：就你叫秦娱啊 😆','别硬闯呀，绕过去或者踩扁它 😝','小笨蛋，跳起来踩它头！👾','怪物：再来一次？💪'];
-const HEART_WORDS = ['💖','好运+1','可爱+1','么么哒 😘','闪闪 ✨','甜度+1'];
+const HEART_WORDS = ['🪙 叮!','金币+1','财运+1 ✨','闪亮 ✨','好运+1','收获满满'];
 const LEVEL_TIPS = ['热身一下，蹦蹦跳跳～ 🍭','云朵会飘，看准节奏再落脚 ☁️','有小怪物巡逻！绕过去，或者踩扁它 👾'];
 function floater(x, y, txt, col) { floaters.push({ x, y, txt, t: 0, col: col || '#ffe4f2' }); }
 
@@ -175,7 +175,7 @@ function beep(f1, f2, dur, type, vol) {
 const sfx = {
   jump:  () => beep(300, 620, 0.14, 'square', 0.07),
   djump: () => beep(500, 900, 0.14, 'square', 0.07),
-  heart: () => { beep(880, 880, 0.08, 'sine', 0.1); setTimeout(() => beep(1320, 1320, 0.1, 'sine', 0.1), 80); },
+  heart: () => { beep(988, 988, 0.06, 'square', 0.09); setTimeout(() => beep(1319, 1319, 0.22, 'square', 0.09), 60); },   // ★ 金币叮
   stomp: () => beep(240, 60, 0.18, 'sawtooth', 0.1),
   dead:  () => beep(400, 80, 0.4, 'triangle', 0.12),
   clear: () => { [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, f, 0.16, 'triangle', 0.1), i * 130)); },
@@ -336,7 +336,7 @@ function tick(dt) {
   // 爱心
   for (const h of heartsR) {
     if (!h.got && Math.abs(player.x + 15 - h.x) < 34 && Math.abs(player.y + 22 - h.y) < 40) {
-      h.got = true; h.pop = 0.4; heartsGot++; sfx.heart(); burst(h.x, h.y, '#ff6fae', 12, 180);
+      h.got = true; h.pop = 0.4; heartsGot++; sfx.heart(); burst(h.x, h.y, '#ffd166', 12, 180);
       floater(h.x, h.y - 14, HEART_WORDS[Math.floor(Math.random()*HEART_WORDS.length)], '#ff9ecb');
     }
     if (h.pop > 0) h.pop -= dt;
@@ -458,12 +458,20 @@ function render() {
   ctx.beginPath(); ctx.arc(W - 120 - camX*0.05, 80, 28, 0, Math.PI*2); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,.5)';
   for (let i = 0; i < 46; i++) ctx.fillRect((i*251)%960, (i*97)%300, 2, 2);
-  // 视差云
-  ctx.fillStyle = 'rgba(180,150,220,.12)';
+  // ★ 视差云：多层绒毛团，慢速漂移
   for (let i = 0; i < 5; i++) {
-    const cx = ((i*640 - camX*0.3) % (W+400) + W+400) % (W+400) - 200;
+    const cx = ((i*640 - camX*0.3 - tG*(6+i*2)) % (W+400) + W+400) % (W+400) - 200;
     const cy = 90 + (i%3)*40;
-    ctx.beginPath(); ctx.ellipse(cx, cy, 70, 22, 0, 0, Math.PI*2); ctx.fill();
+    const sc = 0.8 + (i%3)*0.25;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(sc, sc);
+    ctx.fillStyle = 'rgba(230,220,245,.16)';
+    ctx.beginPath(); ctx.ellipse(0, 6, 78, 20, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'rgba(240,232,250,.22)';
+    ctx.beginPath(); ctx.arc(-38, -2, 24, 0, Math.PI*2); ctx.arc(-6, -14, 30, 0, Math.PI*2);
+    ctx.arc(28, -6, 22, 0, Math.PI*2); ctx.arc(52, 2, 16, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.16)';
+    ctx.beginPath(); ctx.arc(-8, -20, 16, 0, Math.PI*2); ctx.arc(24, -14, 12, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
   }
   // 远山
   ctx.fillStyle = '#1d0f33';
@@ -474,19 +482,46 @@ function render() {
   ctx.save(); ctx.translate(-Math.round(camX), 0);
   for (const p of plats.concat(movers)) {
     if (p.x + p.w < camX - 50 || p.x > camX + W + 50) continue;
+    if (movers.indexOf(p) >= 0) {
+      // ★ 云平台：底部阴影 + 主体绒团 + 顶部高光，蓬松可落脚
+      ctx.save();
+      ctx.fillStyle = 'rgba(150,170,220,.35)';
+      ctx.beginPath(); ctx.ellipse(p.x + p.w/2, p.y + p.h + 8, p.w*0.42, 10, 0, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = 'rgba(245,248,255,.92)';
+      ctx.beginPath();
+      ctx.ellipse(p.x + p.w/2, p.y + 11, p.w/2, 12, 0, 0, Math.PI*2);
+      ctx.arc(p.x + p.w*0.28, p.y + 2, 15, 0, Math.PI*2);
+      ctx.arc(p.x + p.w*0.52, p.y - 5, 18, 0, Math.PI*2);
+      ctx.arc(p.x + p.w*0.75, p.y + 1, 14, 0, Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.95)';
+      ctx.beginPath(); ctx.arc(p.x + p.w*0.5, p.y - 8, 9, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+      continue;
+    }
     ctx.fillStyle = '#6b3f8f'; ctx.fillRect(p.x, p.y, p.w, Math.min(p.h, H - p.y));
     ctx.fillStyle = '#ff9ecb'; ctx.fillRect(p.x, p.y, p.w, 9);
     ctx.fillStyle = 'rgba(255,255,255,.55)';
     for (let x = p.x + 8; x < p.x + p.w - 4; x += 26) ctx.fillRect(x, p.y + 3, 4, 3);
   }
-  // 爱心
+  // ★ 金币（旋转 + 高光）
   for (const h of heartsR) {
     if (h.got) continue;
     const bob = Math.sin(tG*3 + h.x*0.05) * 4;
+    const spin = Math.abs(Math.cos(tG*2.4 + h.x*0.07));
     ctx.save(); ctx.translate(h.x, h.y + bob);
-    ctx.shadowColor = 'rgba(255,110,170,.9)'; ctx.shadowBlur = 14;
-    ctx.font = '26px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('💖', 0, 0); ctx.restore();
+    ctx.shadowColor = 'rgba(255,209,102,.9)'; ctx.shadowBlur = 14;
+    ctx.scale(0.35 + spin*0.65, 1);
+    const grd = ctx.createLinearGradient(-13, -13, 13, 13);
+    grd.addColorStop(0, '#ffe9a0'); grd.addColorStop(0.5, '#ffc93d'); grd.addColorStop(1, '#d99a1b');
+    ctx.fillStyle = grd;
+    ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#b57a12'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, 0, 10.5, 0, Math.PI*2); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.fillRect(-2.5, -7, 2, 5);   // 竖杠
+    ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, Math.PI*2); ctx.fill();
+    ctx.restore();
   }
   // 怪物
   for (const e of enemiesR) {
@@ -529,7 +564,7 @@ function render() {
   // HUD
   ctx.textAlign = 'left'; ctx.font = 'bold 20px "Microsoft YaHei", sans-serif';
   ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fillRect(0, 0, W, 42);
-  ctx.fillStyle = '#ffdcee'; ctx.fillText(`💖 × ${heartsGot}`, 18, 28);
+  ctx.fillStyle = '#ffe9a8'; ctx.fillText(`🪙 × ${heartsGot}`, 18, 28);
   ctx.textAlign = 'center'; ctx.fillText(level ? level.name : '', W/2, 28);
   ctx.textAlign = 'right'; ctx.fillText(`第 ${li+1}/${LEVELS.length} 关`, W - 18, 28);
   ctx.textAlign = 'left'; ctx.fillText(deaths > 0 ? `💀 × ${deaths}` : '💀 × 0 ✨', 18, 62);
@@ -564,19 +599,19 @@ function loop(ts) {
 }
 
 function showWin() {
-  let statLine = `收集爱心 ${heartsGot}/${totalHearts} 💖 用时 ${Math.round(tG)} 秒`;
+  let statLine = `收集金币 ${heartsGot}/${totalHearts} 🪙 用时 ${Math.round(tG)} 秒`;
   if (deaths === 0) statLine = '👑 全程零死亡！隐藏的游戏大神就是你<br>' + statLine;
   else statLine += ` · 摔倒 ${deaths} 次（不怪你，坑和怪物太调皮）`;
   document.getElementById('winStats').innerHTML = statLine;
   document.getElementById('winVeil').classList.add('show');
-  // ★ 全爱心隐藏彩蛋：金色横幅 + 爱心雨 + 蛋糕小熊联动
+  // ★ 全金币隐藏彩蛋：金色横幅 + 金币雨 + 蛋糕小熊联动
   const full = heartsGot >= totalHearts;
   try { localStorage.setItem('ofm_full_hearts', full ? '1' : '0'); } catch (e) {}
   if (full) {
     document.getElementById('allHearts').style.display = 'block';
     for (let i = 0; i < 26; i++) {
       const h = document.createElement('div');
-      h.textContent = Math.random() < .5 ? '💖' : '✨';
+      h.textContent = Math.random() < .5 ? '🪙' : '✨';
       h.style.cssText = 'position:fixed;z-index:50;pointer-events:none;font-size:' +
         (14 + Math.random() * 22) + 'px;left:' + (Math.random() * 100) + 'vw;top:-40px;' +
         'transition:transform 2.6s cubic-bezier(.2,.6,.4,1),opacity 2.6s;';

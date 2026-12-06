@@ -11,7 +11,10 @@ const SPELL_ROWS = [22, 29];   // ★ 两行靠近
 const BGM_VOLUME = 0.15;   // ★ 整体音量调轻
 const PRELOAD_AHEAD = 5;
 let qyStars = null;
-let caughtCount = 0;   // ★ 已接住的回忆数（阶段门槛）   // 星空"秦娱"字（init 早期会访问，必须提前声明）
+let caughtCount = 0;   // 已接住的回忆数
+let hintClock = 0;
+let cakeUnlockAt = 0, wishUnlockAt = 0, blowUnlockAt = 0;   // ★ 阶段解锁时刻（进入后60秒）
+let qyRise = 0;   // 星空字浮现进度   // 星空"秦娱"字（init 早期会访问，必须提前声明）
 let decoGroup = null, decoT = -1;   // 蛋糕装饰状态（animate 早期会访问，必须提前声明）
 let _flameTexCache = null;
 let cakeGroup, flameGroup, starField, auroraMesh = null, lightCone = null;
@@ -865,6 +868,7 @@ function bindEvents() {
   // T2 长按蛋糕开始蓄力"吹"
   el.addEventListener('pointerdown', e => {
     if (!wishDone || !candlesLit) return;
+    if (Date.now() < blowUnlockAt) return;   // ★ 许愿后 60 秒才能吹
     if (hitCake(e)) { blowing = true; blowPower = 0; showBlowUI(true); }
   });
 
@@ -927,14 +931,12 @@ function endBlow(e) {
 function tryTapCake(e) {
   if (!cakeRevealed || memoryOpen || blowing) return;
   if (!hitCake(e)) return;
-  // ★ 防误触门槛：先接住 3 颗流星
-  if (caughtCount < 3) {
-    toastMsg('🌠 先接住 3 颗流星再说～\n已经接了 ' + caughtCount + '/3 颗');
-    return;
-  }
+  // ★ 防误触：进入蛋糕阶段 60 秒内点蛋糕静默无效（先把流星玩一会儿）
+  if (Date.now() < cakeUnlockAt) return;
   emitCakeSparkle();
   showCompliments();
   messageShown = true;
+  wishUnlockAt = Date.now() + 60000;   // ★ 60秒后才能许愿
   updateHintByStage();
 }
 
@@ -1131,11 +1133,8 @@ function bindUI() {
   }
 
   document.getElementById('btn-wish').addEventListener('click', () => {
-    // ★ 防误触门槛：5 颗流星回忆才能许愿
-    if (caughtCount < 5) {
-      toastMsg('💌 装满 5 颗流星回忆才能许愿哦\n当前进度 ' + caughtCount + '/5 ✨');
-      return;
-    }
+    // ★ 防误触：寄语卡出现 60 秒后才能许愿（期间静默）
+    if (Date.now() < wishUnlockAt) return;
     document.getElementById('wish-form').classList.add('show');
     const wi = document.getElementById('wish-input');
     if (wi) setTimeout(() => wi.focus(), 100);
@@ -1145,6 +1144,7 @@ function bindUI() {
     const v = document.getElementById('wish-input').value.trim();
     document.getElementById('wish-form').classList.remove('show');
     wishDone = true;
+    blowUnlockAt = Date.now() + 60000;   // ★ 60秒后才能吹蜡烛
     showWishText(v
       ? ('愿望已封存 🕯️\n「' + v + '」\n\n现在按住蛋糕蓄力，松开一口气吹灭蜡烛！')
       : '好，愿望已经收下了 🕯️\n\n现在按住蛋糕蓄力，松开一口气吹灭蜡烛！');
@@ -1223,14 +1223,16 @@ function autoResumeIfNeeded() {
 function updateHintByStage() {
   const hint = document.getElementById('hint');
   if (!hint) return;
-  let txt = '🌠 点住流星接住回忆 · 双击空白随机抽一段';
-  if (cakeRevealed && !messageShown) txt = caughtCount < 3 ? ('🌠 先接住 3 颗流星（' + caughtCount + '/3），蛋糕里藏着惊喜') : '👆 点一下蛋糕，有惊喜给你 ✨';
-  else if (messageShown && !wishDone) txt = caughtCount < 5 ? ('💌 再收集流星回忆（' + caughtCount + '/5），就能许愿了') : '💌 点「许愿」写下愿望 ✨';
-  else if (wishDone && candlesLit) txt = '💨 按住蛋糕蓄力，松开——一口气吹灭它！';
+  const now = Date.now();
+  const METEOR = '🌠 点住流星接住回忆 · 双击空白随机抽一段';
+  let txt = METEOR;
+  if (cakeRevealed && !messageShown) txt = now < cakeUnlockAt ? METEOR : '👆 点一下蛋糕，有惊喜给你 ✨';
+  else if (messageShown && !wishDone) txt = now < wishUnlockAt ? METEOR : '💌 点蛋糕翻寄语卡 · 「许愿」写下愿望';
+  else if (wishDone && candlesLit) txt = now < blowUnlockAt ? METEOR : '💨 按住蛋糕蓄力，松开——一口气吹灭它！';
   else if (!candlesLit) txt = '🎆 烟花和回忆都在天上 · 接一颗下来看看？';
   hint.textContent = txt;
   const btnWish = document.getElementById('btn-wish');
-  if (btnWish) btnWish.classList.toggle('glow', cakeRevealed && !wishDone);
+  if (btnWish) btnWish.classList.toggle('glow', cakeRevealed && !wishDone && now >= wishUnlockAt);
 }
 
 // ---------- 吹灭蜡烛：烟花打字 HAPPY → BIRTHDAY ----------
@@ -2023,7 +2025,18 @@ function animate() {
   lastFrameT = t;
   updateBeatLevel();
   updateDecorations(dt);   // ★ 装饰弹跳登场动画
-  if (qyStars) qyStars.material.opacity = 0.55 + Math.sin(t * 0.7) * 0.16 + Math.sin(t * 1.9) * 0.08;   // ★ 星空字呼吸
+  // ★ 星空"秦娱"：蛋糕成形后才缓缓浮现，随后持续呼吸
+  if (qyStars) {
+    if (cakeRevealed) {
+      qyStars.visible = true;
+      qyRise = Math.min(1, qyRise + dt * 0.22);
+      qyStars.material.opacity = qyRise * (0.5 + Math.sin(t * 0.7) * 0.16 + Math.sin(t * 1.9) * 0.08);
+    } else {
+      qyStars.visible = false;
+    }
+  }
+  hintClock += dt;
+  if (hintClock >= 1) { hintClock = 0; updateHintByStage(); }   // ★ 到点自动切换提示词
 
   // 粒子凝聚成型（v2原逻辑：错峰螺旋汇聚）
   if (particles && revealing) {
@@ -2048,6 +2061,7 @@ function animate() {
       cakeSettlePulse = 1;
       revealCandles();
       cakeRevealed = true;
+      cakeUnlockAt = Date.now() + 60000;   // ★ 60秒流星时间后再解锁点蛋糕
       buildDecorations();   // ★ 草莓/樱桃/小熊随蛋糕成形弹跳登场
       updateHintByStage();
     }

@@ -122,7 +122,8 @@ function init() {
   buildLightCone();          // G1（开关停用中）
   buildFireworksPool();
   setupComposer();
-  loadMemoryManifest().then(initMeteorField);   // 流星回忆（v2成熟版）
+  initMeteorField();                                 // 流星立即开始（不等清单promise，弱网也有流星）
+  loadMemoryManifest();                              // 清单到位后，后续流星自动挂回忆照片
 
   bindEvents();
   bindUI();
@@ -745,12 +746,13 @@ function bindUI() {
   }
   document.getElementById('envelope').addEventListener('click', function() {
     this.classList.add('open');
+    startMusic();          // ★ 必须在手势同步栈里起播，放进 setTimeout 会被移动端拦截
+    armMusicUnlock();      // 万一仍被拦，后续任意点击自动补播
     setTimeout(() => {
       intro.classList.add('fade');
       document.getElementById('title').classList.add('show');
       document.getElementById('subtitle').classList.add('show');
       setTimeout(() => intro.style.display = 'none', 1300);
-      startMusic();          // 用户手势触发，可自动播放
       revealCake();
     }, 900);
   });
@@ -968,10 +970,25 @@ function stopSynthLoop() { clearTimeout(musicTimer); }
 function startMusic() {
   if (!initBgm()) return;
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-  musicPlaying = true;
-  document.getElementById('btn-music').textContent = '⏸️ 暂停';
-  if (TRACKS[currentTrack].file) bgm.play().catch(() => {});
-  else startSynthLoop();
+  const setPlaying = () => {
+    musicPlaying = true;
+    const b = document.getElementById('btn-music'); if (b) b.textContent = '⏸️ 暂停';
+  };
+  if (TRACKS[currentTrack].file) {
+    // 只有真正开播成功才置位；被拦则保持可重试
+    bgm.play().then(setPlaying).catch(() => { musicPlaying = false; });
+  } else {
+    startSynthLoop(); setPlaying();
+  }
+}
+
+// 移动端/弱网自动播放被拦时，任意后续点击都补起播，成功后摘除监听
+function armMusicUnlock() {
+  const h = () => {
+    startMusic();
+    if (musicPlaying) window.removeEventListener('pointerdown', h);
+  };
+  window.addEventListener('pointerdown', h);
 }
 
 function toggleMusic() {
@@ -1290,7 +1307,7 @@ function catchRandomMemory() {
 // ---------- 回忆浮现（图片/视频） ----------
 let vidSeq = 0;
 function fitMediaToStage(el, w, h) {
-  if (!w || !h) { el.style.width = 'min(82vw, 45vh)'; el.style.height = 'min(82vw * 1.78, 82vh)'; return; }
+  if (!w || !h) { const s = 'min(82vw, 55vh)'; el.style.width = s; el.style.height = s; return; }
   const maxW = Math.min(innerWidth * 0.82, 900);
   const maxH = innerHeight * 0.78;
   const s = Math.min(maxW / w, maxH / h);
@@ -1346,19 +1363,27 @@ function presentMemory(item) {
     vidEl.pause(); vidEl.removeAttribute('src'); vidEl.load();
     vidEl.style.display = 'none';
     imgEl.style.display = 'block';
-    fitMediaToStage(imgEl, 0, 0);
-    // ★ 渐进显示：缩略图先垫在背景（几十KB瞬间可见），原图到位后无缝替换 → 不再半黑半白
-    if (item.thumb) imgEl.style.background = `#0a0a18 url(${item.thumb}) center/cover no-repeat`;
-    else imgEl.style.background = '#0a0a18';
-    imgEl.onload = () => {
-      imgEl.style.background = '#0a0a18';
-      fitMediaToStage(imgEl, imgEl.naturalWidth, imgEl.naturalHeight);
+    // ★ 先用几十KB缩略图的真实尺寸把框定好（同比例），中图到位只是"变清晰"而非"变大"
+    const showMid = (w, h) => {
+      if (w && h) fitMediaToStage(imgEl, w, h); else fitMediaToStage(imgEl, 0, 0);
+      imgEl.style.background = item.thumb
+        ? `#0a0a18 url(${item.thumb}) center/cover no-repeat` : '#0a0a18';
+      imgEl.onload = () => {
+        imgEl.style.background = '#0a0a18';
+        fitMediaToStage(imgEl, imgEl.naturalWidth, imgEl.naturalHeight);
+      };
+      imgEl.src = item.url;
+      if (imgEl.complete && imgEl.naturalWidth) {
+        imgEl.style.background = '#0a0a18';
+        fitMediaToStage(imgEl, imgEl.naturalWidth, imgEl.naturalHeight);
+      }
     };
-    imgEl.src = item.url;
-    if (imgEl.complete && imgEl.naturalWidth) {
-      imgEl.style.background = '#0a0a18';
-      fitMediaToStage(imgEl, imgEl.naturalWidth, imgEl.naturalHeight);
-    }
+    if (item.thumb) {
+      const t = new Image();
+      t.onload = () => showMid(t.naturalWidth, t.naturalHeight);
+      t.onerror = () => showMid(0, 0);
+      t.src = item.thumb;
+    } else showMid(0, 0);
     cap.textContent = '';
   }
 

@@ -6,6 +6,11 @@
 
 // ---------- 全局状态 ----------
 let scene, camera, renderer, composer, bloomPass;
+const FLAME_N = 40;
+const SPELL_ROWS = [21, 30];   // 两层行距(不超视锥顶边)
+const BGM_VOLUME = 0.28;
+const PRELOAD_AHEAD = 5;
+let _flameTexCache = null;
 let cakeGroup, flameGroup, starField, auroraMesh = null, lightCone = null;
 let flames = [];
 let candlePositions = [];
@@ -467,7 +472,6 @@ function updateFireworks() {
 
 // T3 烟花打字：逐字母在蛋糕上方炸出，大字号悬停，全部完成后统一缓退
 // ★ 双层布局：第一个词低一点贴近蛋糕，第二个词高一层，互不遮挡
-const SPELL_ROWS = [21, 30];   // 两层行距(不超视锥顶边)
 function fireworksSpell(word) {
   spellChain.push(word);
   if (typingIdx === -1) startNextSpell();
@@ -883,7 +887,6 @@ function relightCandles() {
 // 背景音乐（T7 音乐盒：可切多轨，全 WebAudio 合成无需音频文件）
 // ============================================================
 let bgm = null, bgmReady = false, bgmGain = null;
-const BGM_VOLUME = 0.28;
 
 async function loadMemoryManifest() {
   try {
@@ -1053,8 +1056,6 @@ function initMeteorField() {
 }
 
 const MEM_SPAN_Y_BOT_UNUSED = 28;
-const FLAME_N = 40;
-let _flameTexCache = null;
 function getFlameTexture() {
   if (!_flameTexCache) _flameTexCache = makeStarTexture();
   return _flameTexCache;
@@ -1331,7 +1332,6 @@ function fitMediaToStage(el, w, h) {
 
 // ---------- 回忆预加载：接住一张后，悄悄预热后面几张图（浏览器缓存秒出） ----------
 let preloaded = new Set();
-const PRELOAD_AHEAD = 5;
 
 function preloadNextMemories() {
   if (!memoryDeck.length) return;

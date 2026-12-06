@@ -8,7 +8,7 @@
 let scene, camera, renderer, composer, bloomPass;
 const FLAME_N = 40;
 const SPELL_ROWS = [21, 30];   // 两层行距(不超视锥顶边)
-const BGM_VOLUME = 0.28;
+const BGM_VOLUME = 0.15;   // ★ 整体音量调轻
 const PRELOAD_AHEAD = 5;
 let decoGroup = null, decoT = -1;   // 蛋糕装饰状态（animate 早期会访问，必须提前声明）
 let _flameTexCache = null;
@@ -49,7 +49,8 @@ let audioCtx = null, musicPlaying = false, musicTimer = null;
 let currentTrack = 0;
 // T7 音乐盒：多轨轮切（Blanc为本地音频，其余为 WebAudio 合成经典旋律）
 const TRACKS = [
-  { name: '🎵 轻音乐', file: 'bgm.m4a' },
+  { name: '🎵 轻音乐', file: 'bgm.mp3' },
+  { name: '🎹 钢琴曲', file: 'bgm2.m4a' },
   { name: '🎂 生日快乐歌', file: null, melody: 'birthday' },
   { name: '🎊 欢乐颂', file: null, melody: 'ode' },
   { name: '⭐ 小星星', file: null, melody: 'twinkle' },
@@ -120,9 +121,12 @@ function init() {
   // G6 电影级色调映射（ACES：暗部偏紫、亮部暖金不过曝）
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.22;
+  renderer.shadowMap.enabled = true;            // ★ 装饰物投影需要
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.getElementById('scene-container').appendChild(renderer.domElement);
 
   buildStarfield();
+  buildLights();
   buildParticleCake();
   buildCandlesAndFlames();
   buildLightCone();          // G1（开关停用中）
@@ -213,52 +217,72 @@ function buildStarfield() {
 }
 
 // ============================================================
+// 灯光：只服务实体装饰物（粒子蛋糕是 Basic 材质不受灯光影响）
+// ============================================================
+function buildLights() {
+  const hemi = new THREE.HemisphereLight(0xfff2e6, 0x35305a, 0.9);
+  scene.add(hemi);
+  const dir = new THREE.DirectionalLight(0xffffff, 0.95);
+  dir.position.set(18, 30, 22);
+  dir.castShadow = true;
+  dir.shadow.mapSize.set(1024, 1024);
+  dir.shadow.camera.left = -18; dir.shadow.camera.right = 18;
+  dir.shadow.camera.top = 24;   dir.shadow.camera.bottom = -6;
+  scene.add(dir);
+}
+
+// ============================================================
 // 蛋糕装饰：草莓 / 樱桃 / 奶油裱花 / 小熊（蛋糕成形后弹跳出现）
 // ============================================================
-// decoGroup/decoT 已提前到文件顶部
-function decoMat(color) { return new THREE.MeshBasicMaterial({ color }); }  // 场景无灯光，用 Basic 自发光风格
+// decoGroup/decoT 状态变量已提前到文件顶部（TDZ 防复发）
+function decoMat(color, emissive) {
+  // Phong：有受光面+高光+投影 → 立体感；emissive 兜底保证暗景下颜色依旧饱和
+  return new THREE.MeshPhongMaterial({ color, emissive: emissive !== undefined ? emissive : color, emissiveIntensity: 0.28, shininess: 60 });
+}
+function decoShadow(obj) { obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); return obj; }
 function makeStrawberry() {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 10), decoMat(0xff4d6d));
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.3, 10), decoMat(0xd21f3c, 0x8a1020));
   body.rotation.x = Math.PI;   // 尖端朝下
   g.add(body);
   for (let i = 0; i < 5; i++) {   // 萼片
-    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.4, 4), decoMat(0x3fae5c));
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.4, 4), decoMat(0x2f9e4f, 0x1a5c2e));
     const a = (i / 5) * Math.PI * 2;
     leaf.position.set(Math.cos(a) * 0.3, 0.72, Math.sin(a) * 0.3);
     leaf.rotation.x = Math.cos(a) * 0.6; leaf.rotation.z = -Math.sin(a) * 0.6;
     g.add(leaf);
   }
-  return g;
+  return decoShadow(g);
 }
 function makeCherry() {
   const g = new THREE.Group();
   for (const dx of [-0.45, 0.45]) {
-    const b = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), decoMat(0xe0333f));
+    const b = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), decoMat(0xc2202e, 0x701018));
     b.position.set(dx, 0.35, 0); g.add(b);
-    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6), decoMat(0xffffff));
+    const sh = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
     sh.position.set(dx - 0.14, 0.55, 0.28); g.add(sh);   // 高光点
   }
-  const stem = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 6, 12, Math.PI), decoMat(0x6b4a2b));
+  const stem = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 6, 12, Math.PI), decoMat(0x6b4a2b, 0x3a2816));
   stem.position.y = 0.9; stem.rotation.z = 0; g.add(stem);
-  return g;
+  return decoShadow(g);
 }
 function makeCreamSwirl() {
   const g = new THREE.Group();
   for (let i = 0; i < 3; i++) {
-    const s = new THREE.Mesh(new THREE.SphereGeometry(0.34 - i * 0.08, 10, 8), decoMat(0xfff6e8));
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.34 - i * 0.08, 10, 8), decoMat(0xffb3d1, 0xd96f9c));  // ★ 粉色奶油，不再和蛋糕同色
     s.position.y = i * 0.26; g.add(s);
   }
-  return g;
+  return decoShadow(g);
 }
 function makeBear() {
   const g = new THREE.Group();
-  const fur = decoMat(0xd9a066);
+  const fur = decoMat(0xb5773d, 0x7a4c22);   // ★ 更深的焦糖棕，夜空下也醒目
+  const cream = decoMat(0xf3dcb8, 0xc9a878);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.85, 14, 12), fur);
   head.position.y = 1.55; g.add(head);
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.75, 14, 12), fur);
   body.position.y = 0.55; body.scale.y = 0.9; g.add(body);
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), decoMat(0xf3dcb8));
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), cream);
   belly.position.set(0, 0.5, 0.42); g.add(belly);
   for (const dx of [-0.62, 0.62]) {
     const ear = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), fur);
@@ -268,7 +292,7 @@ function makeBear() {
     const arm = new THREE.Mesh(new THREE.SphereGeometry(0.26, 10, 8), fur);
     arm.position.set(dx * 1.1, 0.75, 0.3); g.add(arm);
   }
-  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), decoMat(0xf3dcb8));
+  const snout = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), cream);
   snout.position.set(0, 1.35, 0.72); snout.scale.set(1.15, 0.85, 0.8); g.add(snout);
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), decoMat(0x4a3320));
   nose.position.set(0, 1.45, 0.95); g.add(nose);
@@ -281,7 +305,7 @@ function makeBear() {
   // 头顶小蝴蝶结
   const bow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), decoMat(0xff7fa8));
   bow.position.set(0.35, 2.4, 0.1); bow.scale.set(1.6, 0.8, 0.6); g.add(bow);
-  return g;
+  return decoShadow(g);
 }
 function buildDecorations() {
   if (decoGroup) return;
@@ -1455,6 +1479,14 @@ function catchRandomMemory() {
 
 // ---------- 回忆浮现（图片/视频） ----------
 let vidSeq = 0;
+// ★ 展示当前回忆时，悄悄预热牌堆里下一条视频（封面+元数据+前段缓冲），点开不再黑屏干等
+const _warmVid = document.createElement('video');
+_warmVid.preload = 'auto'; _warmVid.muted = true; _warmVid.style.display = 'none';
+document.body.appendChild(_warmVid);
+function warmNextVideo() {
+  const next = memoryDeck[memoryDeck.length - 1];
+  if (next && next.type === 'video') { _warmVid.src = next.url; _warmVid.load(); }
+}
 function fitMediaToStage(el, w, h) {
   if (!w || !h) { const s = 'min(82vw, 55vh)'; el.style.width = s; el.style.height = s; return; }
   const maxW = Math.min(innerWidth * 0.82, 900);
@@ -1502,11 +1534,15 @@ function presentMemory(item) {
       if (seq !== vidSeq || !memoryOpen) return;
       fitMediaToStage(vidEl, vidEl.videoWidth, vidEl.videoHeight);
       vidEl.currentTime = 0;
-      vidEl.play().catch(() => {});
     };
     vidEl.onerror = () => { if (seq === vidSeq) cap.textContent = '⚠️ 视频加载失败：' + baseName(item.url); };
     vidEl.preload = 'auto';
-    vidEl.src = item.url; vidEl.load();
+    vidEl.src = item.url;
+    // ★ 关键：play() 必须在点击手势的同步调用栈里发起（放进 onloadedmetadata 会被
+    //   浏览器判定"非用户手势"而拒绝 → 视频永远不播）。未就绪时调用会被挂起，就绪后自动播。
+    vidEl.currentTime = 0;
+    vidEl.play().catch(() => {});
+    vidEl.load();
   } else {
     vidSeq++;
     vidEl.onloadedmetadata = null; vidEl.onerror = null;
@@ -1545,6 +1581,7 @@ function presentMemory(item) {
     card.classList.add('pop');
   });
   preloadNextMemories();   // 看这张的同时，后面几张已在路上
+  warmNextVideo();         // ★ 下一条视频也提前预热
 }
 
 function dismissMemory() {

@@ -129,9 +129,9 @@ function loadLevel(i) {
 
 /* ---------- 音效 ---------- */
 let AC = null;
-// ★ 背景音乐：与蛋糕页同一条轻音乐，跨页连续播放（localStorage 记用户开关）
-const bgmEl = new Audio('../pro/bgm.m4a');
-bgmEl.loop = true; bgmEl.volume = 0.26; bgmEl.preload = 'auto';
+// ★ 背景音乐：与蛋糕页同一条（原曲），跨页连续播放（localStorage 记用户开关）
+const bgmEl = new Audio('../pro/bgm.mp3');
+bgmEl.loop = true; bgmEl.volume = 0.15; bgmEl.preload = 'auto';
 let musicOn = true;
 try { musicOn = localStorage.getItem('ofm_music') !== 'off'; } catch (e) {}
 if (musicOn) {

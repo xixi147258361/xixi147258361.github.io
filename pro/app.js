@@ -112,6 +112,29 @@ animate();
 // ============================================================
 // 初始化
 
+
+// ★ 雪花晶形纹理：六角主枝+侧枝+中心光晕
+function makeFlakeTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.translate(32, 32);
+  g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    g.rotate(Math.PI / 3);
+    g.lineWidth = 2.4;
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -25); g.stroke();
+    g.lineWidth = 1.7;
+    g.beginPath();
+    g.moveTo(0, -11); g.lineTo(5, -16); g.moveTo(0, -11); g.lineTo(-5, -16);
+    g.moveTo(0, -18); g.lineTo(4, -22); g.moveTo(0, -18); g.lineTo(-4, -22);
+    g.stroke();
+  }
+  const grad = g.createRadialGradient(0, 0, 0, 0, 0, 9);
+  grad.addColorStop(0, 'rgba(255,255,255,.9)'); grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad; g.beginPath(); g.arc(0, 0, 9, 0, Math.PI * 2); g.fill();
+  return new THREE.CanvasTexture(c);
+}
+
 // ★ 雪花：整屏轻轻飘落的细雪，与流星同框
 function buildSnow() {
   const N = 260;
@@ -126,8 +149,8 @@ function buildSnow() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const mat = new THREE.PointsMaterial({
-    size: 0.42, color: 0xd8e6ff, transparent: true, opacity: 0.5,
-    depthWrite: false, map: makeCircleTexture(), blending: THREE.AdditiveBlending,
+    size: 0.62, color: 0xd8e6ff, transparent: true, opacity: 0.55,
+    depthWrite: false, map: makeFlakeTexture(), blending: THREE.AdditiveBlending,
   });
   snowPts = new THREE.Points(geo, mat);
   scene.add(snowPts);
@@ -934,7 +957,6 @@ function tryTapCake(e) {
   emitCakeSparkle();
   showCompliments();
   messageShown = true;
-  wishUnlockAt = Date.now() + 60000;   // ★ 60秒后才能许愿
   updateHintByStage();
 }
 
@@ -1143,7 +1165,6 @@ function bindUI() {
     const v = document.getElementById('wish-input').value.trim();
     document.getElementById('wish-form').classList.remove('show');
     wishDone = true;
-    blowUnlockAt = Date.now() + 60000;   // ★ 60秒后才能吹蜡烛
     showWishText(v
       ? ('愿望已封存 🕯️\n「' + v + '」\n\n现在按住蛋糕蓄力，松开一口气吹灭蜡烛！')
       : '好，愿望已经收下了 🕯️\n\n现在按住蛋糕蓄力，松开一口气吹灭蜡烛！');
@@ -2041,7 +2062,8 @@ function animate() {
       cakeSettlePulse = 1;
       revealCandles();
       cakeRevealed = true;
-      cakeUnlockAt = Date.now() + 60000;   // ★ 60秒流星时间后再解锁点蛋糕
+      cakeUnlockAt = Date.now() + 45000;   // ★ 45秒流星时间
+      wishUnlockAt = cakeUnlockAt; blowUnlockAt = cakeUnlockAt;   // ★ 一次解锁，之后全程自由
       buildDecorations();   // ★ 草莓/樱桃/小熊随蛋糕成形弹跳登场
       updateHintByStage();
     }

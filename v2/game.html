@@ -489,13 +489,13 @@ function render() {
       ctx.beginPath(); ctx.ellipse(p.x + p.w/2, p.y + p.h + 8, p.w*0.42, 10, 0, 0, Math.PI*2); ctx.fill();
       ctx.fillStyle = 'rgba(245,248,255,.92)';
       ctx.beginPath();
-      ctx.ellipse(p.x + p.w/2, p.y + 11, p.w/2, 12, 0, 0, Math.PI*2);
-      ctx.arc(p.x + p.w*0.28, p.y + 2, 15, 0, Math.PI*2);
-      ctx.arc(p.x + p.w*0.52, p.y - 5, 18, 0, Math.PI*2);
-      ctx.arc(p.x + p.w*0.75, p.y + 1, 14, 0, Math.PI*2);
+      ctx.ellipse(p.x + p.w/2, p.y + 15, p.w/2, 12, 0, 0, Math.PI*2);
+      ctx.arc(p.x + p.w*0.26, p.y + 7, 13, 0, Math.PI*2);
+      ctx.arc(p.x + p.w*0.52, p.y + 3, 15, 0, Math.PI*2);
+      ctx.arc(p.x + p.w*0.76, p.y + 7, 12, 0, Math.PI*2);
       ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,.95)';
-      ctx.beginPath(); ctx.arc(p.x + p.w*0.5, p.y - 8, 9, 0, Math.PI*2); ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x + p.w*0.5, p.y, 8, 0, Math.PI*2); ctx.fill();
       ctx.restore();
       continue;
     }
@@ -518,9 +518,9 @@ function render() {
     ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI*2); ctx.fill();
     ctx.strokeStyle = '#b57a12'; ctx.lineWidth = 2.5;
     ctx.beginPath(); ctx.arc(0, 0, 10.5, 0, Math.PI*2); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,.85)';
-    ctx.fillRect(-2.5, -7, 2, 5);   // 竖杠
-    ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#8a5a0e'; ctx.font = 'bold 15px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('¥', 0, 1);   // ★ 币面符号，随旋转一起压扁更有立体感
     ctx.restore();
   }
   // 怪物

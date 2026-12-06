@@ -124,7 +124,8 @@ function init() {
   buildLightCone();          // G1（开关停用中）
   buildFireworksPool();
   setupComposer();
-  loadMemoryManifest().then(initMeteorField);   // 流星回忆（v2成熟版）
+  initMeteorField();                                 // 流星立即开始（不等清单promise）
+  loadMemoryManifest();
 
   bindEvents();
   bindUI();
@@ -468,7 +469,7 @@ function updateFireworks() {
 
 // T3 烟花打字：逐字母在蛋糕上方炸出，大字号悬停，全部完成后统一缓退
 // ★ 双层布局：第一个词低一点贴近蛋糕，第二个词高一层，互不遮挡
-const SPELL_ROWS = [24, 31];
+const SPELL_ROWS = [21, 30];
 function fireworksSpell(word) {
   spellChain.push(word);
   if (typingIdx === -1) startNextSpell();
@@ -485,7 +486,7 @@ function startNextSpell() {
 function updateTypingFireworks() {
   if (typingIdx < 0 || typingIdx >= typeWords.length) return;
   const ch = typeWords[typingIdx];
-  const x = (typingIdx - (typeWords.length-1)/2) * 14;   // 字距随特大字号同步加大
+  const x = (typingIdx - (typeWords.length-1)/2) * 9;   // 字距
   launchLetterFirework(x, spellRow, -4);
   spawnWishSprite(ch === ' ' ? '·' : ch.toUpperCase(), { big: true, hover: true, x, y: spellRow, z: -4 });
   typingIdx++;
@@ -844,14 +845,7 @@ function autoResumeIfNeeded() {
   document.getElementById('title').classList.add('show');
   document.getElementById('subtitle').classList.add('show');
   // 导航后无用户手势；且 bindUI 早于 bgm 声明（TDZ），推迟到下一宏任务再试放
-  setTimeout(() => {
-    startMusic();
-    // 若被自动播放策略拦截，首次点击时补放
-    window.addEventListener('pointerdown', function once() {
-      if (!musicPlaying) startMusic();
-      window.removeEventListener('pointerdown', once);
-    });
-  }, 0);
+  setTimeout(() => { startMusic(); armMusicUnlock(); }, 0);
   revealCake();
   return true;
 }
@@ -912,7 +906,20 @@ async function loadMemoryManifest() {
     const j = await r.json();
     memoryItems = (j.items || []).filter(x => x.url && x.type);
     console.log('回忆清单加载：' + memoryItems.length + ' 项');
+    preloadAllThumbs();
   } catch (e) { console.warn('manifest.json 加载失败，流星不挂回忆', e); memoryItems = []; }
+}
+
+let thumbsPreloaded = false;
+function preloadAllThumbs() {
+  if (thumbsPreloaded) return;
+  thumbsPreloaded = true;
+  let delay = 300;
+  for (const it of memoryItems) {
+    if (it.type !== 'image' || !it.thumb) continue;
+    setTimeout(() => { const im = new Image(); im.src = it.thumb; }, delay);
+    delay += 120;
+  }
 }
 
 function initBgm() {
@@ -990,10 +997,18 @@ function stopSynthLoop() { clearTimeout(musicTimer); }
 function startMusic() {
   if (!initBgm()) return;
   if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-  musicPlaying = true;
-  document.getElementById('btn-music').textContent = '⏸️ 暂停';
-  if (TRACKS[currentTrack].file) bgm.play().catch(() => {});
-  else startSynthLoop();
+  const setPlaying = () => {
+    musicPlaying = true;
+    const b = document.getElementById('btn-music'); if (b) b.textContent = '⏸️ 暂停';
+  };
+  if (TRACKS[currentTrack].file) {
+    bgm.play().then(setPlaying).catch(() => { musicPlaying = false; });
+  } else { startSynthLoop(); setPlaying(); }
+}
+
+function armMusicUnlock() {
+  const h = () => { startMusic(); if (musicPlaying) window.removeEventListener('pointerdown', h); };
+  window.addEventListener('pointerdown', h);
 }
 
 function toggleMusic() {
@@ -1420,18 +1435,29 @@ function baseName(u) {
 function spawnWishSprite(text, opts) {
   opts = opts || {};
   const c = document.createElement('canvas');
-  c.width = 1024; c.height = 200;
   const g = c.getContext('2d');
-  g.font = 'bold 84px "Microsoft YaHei", sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineJoin = 'round';
-  g.strokeStyle = 'rgba(20,8,40,.95)'; g.lineWidth = 14;
-  g.strokeText(text.slice(0, 20), 512, 100, 980);
-  const grad = g.createLinearGradient(0, 40, 0, 160);
-  grad.addColorStop(0, '#fff6c8'); grad.addColorStop(0.5, '#ffd166'); grad.addColorStop(1, '#ff9e3f');
-  g.shadowColor = 'rgba(255,190,70,.9)'; g.shadowBlur = 18;
-  g.fillStyle = grad;
-  g.fillText(text.slice(0, 20), 512, 100, 980);
+  const isLetter = !!opts.hover;   // 烟花字母：单字符，用紧凑竖版画布让字形本身变大
+  if (isLetter) {
+    c.width = 200; c.height = 200;
+    g.font = 'bold 170px "Microsoft YaHei", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(20,8,40,.95)'; g.lineWidth = 16;
+    g.strokeText(text, 100, 100);
+    const grad = g.createLinearGradient(0, 20, 0, 180);
+    grad.addColorStop(0, '#fff6c8'); grad.addColorStop(0.5, '#ffd166'); grad.addColorStop(1, '#ff9e3f');
+    g.shadowColor = 'rgba(255,190,70,.9)'; g.shadowBlur = 20;
+    g.fillStyle = grad; g.fillText(text, 100, 100);
+  } else {
+    c.width = 1024; c.height = 220;
+    g.font = 'bold 84px "Microsoft YaHei", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.strokeStyle = 'rgba(20,8,40,.95)'; g.lineWidth = 14;
+    g.strokeText(text.slice(0, 20), 512, 110, 980);
+    const grad = g.createLinearGradient(0, 40, 0, 180);
+    grad.addColorStop(0, '#fff6c8'); grad.addColorStop(0.5, '#ffd166'); grad.addColorStop(1, '#ff9e3f');
+    g.shadowColor = 'rgba(255,190,70,.9)'; g.shadowBlur = 18;
+    g.fillStyle = grad; g.fillText(text.slice(0, 20), 512, 110, 980);
+  }
 
   const tex = new THREE.CanvasTexture(c);
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -1443,7 +1469,7 @@ function spawnWishSprite(text, opts) {
     sprite.position.set(opts.x !== undefined ? opts.x : Math.cos(a) * 5,
                         opts.y !== undefined ? opts.y : 24,
                         opts.z !== undefined ? opts.z : 4);
-    sprite.scale.set(28, 5.5, 1);
+    sprite.scale.set(8, 8, 1);   // 单字母大字号(安全尺寸)
   } else {
     sprite.position.set(Math.cos(a) * 5, 21, Math.sin(a) * 5);
     sprite.scale.set(16, 3.1, 1);

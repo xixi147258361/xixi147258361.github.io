@@ -109,7 +109,7 @@ let li = 0, heartsGot = 0, totalHearts = 0;
 let state = 'start', msgT = 0, tG = 0, camX = 0;
 let plats = [], movers = [], heartsR = [], enemiesR = [], goalR = null, level = null;
 const player = { x:60, y:400, w:30, h:44, vx:0, vy:0, ground:false, face:1, run:0,
-                 jumpsLeft:2, coyote:0, buffer:0, sq:1, lastSafe:{x:60,y:400} };
+                 jumpsLeft:2, coyote:0, buffer:0, sq:1, invuln:0, lastSafe:{x:60,y:400} };
 const keys = { l:false, r:false, j:false, jPressed:false };
 let particles = [];   // {x,y,vx,vy,life,max,col,size}
 
@@ -211,9 +211,10 @@ function tick(dt) {
     msgT -= dt;
     if (msgT <= 0) {
       if (state === 'dead') {
-        // 检查点复活
+        // 检查点复活 + 无敌帧，避免复活点恰在怪物身上导致"死了又死"的无限循环
         player.x = player.lastSafe.x; player.y = player.lastSafe.y;
-        player.vx = 0; player.vy = 0; player.jumpsLeft = 2; state = 'play';
+        player.vx = 0; player.vy = 0; player.jumpsLeft = 2;
+        player.invuln = 1.8; state = 'play';
       }
       else if (li < LEVELS.length - 1) loadLevel(li + 1);
       else { state = 'win'; showWin(); }
@@ -272,8 +273,11 @@ function tick(dt) {
   // 挤压恢复
   player.sq += (1 - player.sq) * Math.min(1, dt * 12);
 
-  // 安全点：站在实心地面且静止一点时记录
-  if (player.ground && player.y + player.h >= 476) player.lastSafe = { x:player.x, y:player.y };
+  // 安全点：站地面且不在任何怪物巡逻范围内才记录（避免复活点卡在怪物身上）
+  if (player.ground && player.y + player.h >= 476) {
+    const inPatrol = enemiesR.some(e => !e.dead && player.x > e.min - 40 && player.x < e.max + 40);
+    if (!inPatrol) player.lastSafe = { x:player.x, y:player.y };
+  }
 
   // 掉落
   if (player.y > H + 80) { state = 'dead'; msgT = 0.9; sfx.dead(); return; }
@@ -286,6 +290,9 @@ function tick(dt) {
     if (h.pop > 0) h.pop -= dt;
   }
 
+  // 无敌帧递减
+  if (player.invuln > 0) player.invuln -= dt;
+
   // 怪物
   for (const e of enemiesR) {
     if (e.dead) { if (e.squash > 0) e.squash -= dt; continue; }
@@ -297,7 +304,7 @@ function tick(dt) {
       if (player.vy > 80 && player.y + player.h < eb.y + 18) {
         e.dead = true; e.squash = 0.4; player.vy = -400; player.jumpsLeft = Math.max(1, player.jumpsLeft); sfx.stomp();
         burst(e.x, 466, '#a06bff', 14, 200);
-      } else { state = 'dead'; msgT = 0.9; sfx.dead(); return; }
+      } else if (player.invuln <= 0) { state = 'dead'; msgT = 0.9; sfx.dead(); return; }
     }
   }
 
@@ -461,7 +468,10 @@ function render() {
     ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  // 无敌期闪烁提示（每0.12s明灭）
+  if (player.invuln > 0 && Math.floor(tG * 8) % 2 === 0) ctx.globalAlpha = 0.35;
   drawGirl(player.x, player.y);
+  ctx.globalAlpha = 1;
   ctx.restore();
 
   // HUD

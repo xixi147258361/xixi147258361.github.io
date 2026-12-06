@@ -7,10 +7,11 @@
 // ---------- 全局状态 ----------
 let scene, camera, renderer, composer, bloomPass;
 const FLAME_N = 40;
-const SPELL_ROWS = [21, 30];   // 两层行距(不超视锥顶边)
+const SPELL_ROWS = [22, 29];   // ★ 两行靠近
 const BGM_VOLUME = 0.15;   // ★ 整体音量调轻
 const PRELOAD_AHEAD = 5;
-let qyStars = null;   // 星空"秦娱"字（init 早期会访问，必须提前声明）
+let qyStars = null;
+let caughtCount = 0;   // ★ 已接住的回忆数（阶段门槛）   // 星空"秦娱"字（init 早期会访问，必须提前声明）
 let decoGroup = null, decoT = -1;   // 蛋糕装饰状态（animate 早期会访问，必须提前声明）
 let _flameTexCache = null;
 let cakeGroup, flameGroup, starField, auroraMesh = null, lightCone = null;
@@ -804,7 +805,7 @@ function updateTypingFireworks() {
   for (const w of spellWords) {
     if (w.idx >= w.chars.length) continue;
     const ch = w.chars[w.idx];
-    const x = (w.idx - (w.chars.length - 1) / 2) * 9;   // 字距
+    const x = (w.idx - (w.chars.length - 1) / 2) * 7.5;   // ★ 字距收紧
     launchLetterFirework(x, w.row, -4);
     spawnWishSprite(ch === ' ' ? '·' : ch.toUpperCase(), { big: true, hover: true, x, y: w.row, z: -4 });
     w.idx++;
@@ -813,6 +814,25 @@ function updateTypingFireworks() {
     spellWords = [];                       // 全部就位
     setTimeout(finishHoverLetters, 14000); // 停留14秒 → 同时淡出（慢速）
   }
+}
+
+
+// ★ 轻提示（防误触门槛用）
+let _toastEl = null, _toastTimer = null;
+function toastMsg(txt) {
+  if (!_toastEl) {
+    _toastEl = document.createElement('div');
+    _toastEl.style.cssText = 'position:fixed;left:50%;top:16%;transform:translateX(-50%);z-index:60;' +
+      'background:rgba(30,15,50,.88);border:1px solid rgba(255,180,220,.55);border-radius:14px;' +
+      'padding:13px 24px;color:#ffd1e8;font-size:16px;letter-spacing:1px;white-space:pre-line;text-align:center;' +
+      'box-shadow:0 8px 26px rgba(0,0,0,.5);opacity:0;transition:opacity .3s;pointer-events:none;' +
+      'font-family:"Microsoft YaHei",sans-serif;';
+    document.body.appendChild(_toastEl);
+  }
+  _toastEl.textContent = txt;
+  _toastEl.style.opacity = '1';
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => { _toastEl.style.opacity = '0'; }, 2400);
 }
 
 // ============================================================
@@ -905,6 +925,11 @@ function endBlow(e) {
 function tryTapCake(e) {
   if (!cakeRevealed || memoryOpen || blowing) return;
   if (!hitCake(e)) return;
+  // ★ 防误触门槛：先接住 3 颗流星
+  if (caughtCount < 3) {
+    toastMsg('🌠 先接住 3 颗流星再说～\n已经接了 ' + caughtCount + '/3 颗');
+    return;
+  }
   emitCakeSparkle();
   showCompliments();
   messageShown = true;
@@ -1105,6 +1130,11 @@ function bindUI() {
   }
 
   document.getElementById('btn-wish').addEventListener('click', () => {
+    // ★ 防误触门槛：5 颗流星回忆才能许愿
+    if (caughtCount < 5) {
+      toastMsg('💌 装满 5 颗流星回忆才能许愿哦\n当前进度 ' + caughtCount + '/5 ✨');
+      return;
+    }
     document.getElementById('wish-form').classList.add('show');
     const wi = document.getElementById('wish-input');
     if (wi) setTimeout(() => wi.focus(), 100);
@@ -1158,8 +1188,8 @@ function updateHintByStage() {
   const hint = document.getElementById('hint');
   if (!hint) return;
   let txt = '🌠 点住流星接住回忆 · 双击空白随机抽一段';
-  if (cakeRevealed && !messageShown) txt = '👆 点一下蛋糕，有惊喜给你 ✨';
-  else if (messageShown && !wishDone) txt = '💌 点蛋糕翻寄语卡 · 「许愿」写下愿望';
+  if (cakeRevealed && !messageShown) txt = caughtCount < 3 ? ('🌠 先接住 3 颗流星（' + caughtCount + '/3），蛋糕里藏着惊喜') : '👆 点一下蛋糕，有惊喜给你 ✨';
+  else if (messageShown && !wishDone) txt = caughtCount < 5 ? ('💌 再收集流星回忆（' + caughtCount + '/5），就能许愿了') : '💌 点「许愿」写下愿望 ✨';
   else if (wishDone && candlesLit) txt = '💨 按住蛋糕蓄力，松开——一口气吹灭它！';
   else if (!candlesLit) txt = '🎆 烟花和回忆都在天上 · 接一颗下来看看？';
   hint.textContent = txt;
@@ -1708,6 +1738,7 @@ function preloadNextMemories() {
 
 function presentMemory(item) {
   if (!item) return;
+  caughtCount++;
   memoryOpen = true;
   const stage = document.getElementById('memory-stage');
   const card = document.getElementById('memory-card');
@@ -1838,7 +1869,7 @@ function spawnWishSprite(text, opts) {
     sprite.position.set(opts.x !== undefined ? opts.x : Math.cos(a) * 5,
                         opts.y !== undefined ? opts.y : 24,
                         opts.z !== undefined ? opts.z : 4);
-    sprite.scale.set(8, 8, 1);   // 单字母大字号(安全尺寸)
+    sprite.scale.set(6.5, 6.5, 1);   // ★ 字母稍小
   } else {
     sprite.position.set(Math.cos(a) * 5, 21, Math.sin(a) * 5);
     sprite.scale.set(16, 3.1, 1);

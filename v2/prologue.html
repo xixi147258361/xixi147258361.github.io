@@ -128,12 +128,14 @@
 
   // ★ 字幕：rAF 驱动，放人物对侧空旷区
   const SUBS = [
-    { t0: 1.5, t1: 8.5,  side: 'left',  txt: '嘿！看到那个 PRESS START 了吗<br>——那是给你一个人的冒险入口' },
-    { t0: 10,  t1: 16.5, side: 'right', txt: '这一关的任务很简单：<br>收集所有的好运，一个都不许漏' },
-    { t0: 20,  t1: 26.5, side: 'right', txt: '遇到走不通的路？<br>别怕，钻进去，另一头是惊喜' },
-    { t0: 30,  t1: 35.5, side: 'left',  txt: '前面那扇发光的门<br>通往今晚最重要的东西' },
-    { t0: 40,  t1: 45,   side: 'left',  txt: '蜡烛已经点好了<br>就等你一口气——呼' },
-    { t0: 51,  t1: 61,   side: 'right', txt: '生日快乐 🎂<br>接下来的冒险正式开始' },
+    { t0: 1.5, t1: 6.5,  side: 'left',  txt: '嘿！看到那个 PRESS START 了吗<br>——那是给你一个人的冒险入口' },
+    { t0: 14.5, t1: 20.5, side: 'right', txt: '这一关的任务很简单：<br>收集所有的好运，一个都不许漏 ✌️' },
+    { t0: 20.5, t1: 26,   side: 'left',  txt: '遇到走不通的路？<br>别怕，钻进去，另一头是惊喜' },
+    { t0: 26, t1: 32.5,   side: 'right', txt: '云朵上面也有光<br>那是专门为你亮着的 ☁️' },
+    { t0: 32.5, t1: 36,   side: 'left',  txt: '看，那颗星星 ⭐ 是你的' },
+    { t0: 36, t1: 44,     side: 'right', txt: '前面就是蛋糕山啦<br>蜡烛已点亮，就等你一口气 🎂' },
+    { t0: 47.5, t1: 54,   side: 'left',  txt: '那扇发光的门<br>通往今晚最重要的东西' },
+    { t0: 54.5, t1: 60.4, side: 'right', txt: '生日快乐 🎂<br>接下来的冒险正式开始' },
   ];
   const subEl = document.getElementById('sub');
   let curIdx = -1;

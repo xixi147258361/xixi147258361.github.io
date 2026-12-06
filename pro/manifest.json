@@ -292,6 +292,11 @@
    "thumb": "memories/webp_thumbs/bb32625d5519c35684847e0f1cf602d5.webp",
    "preload": "memories/webp/bb32625d5519c35684847e0f1cf602d5.webp",
    "full": "memories/bb32625d5519c35684847e0f1cf602d5.jpg"
+  },
+  {
+   "url": "memories/web/8534ad4aee11e00ceffff479577cf377.mp4",
+   "type": "video",
+   "thumb": "memories/webp_posters/8534ad4aee11e00ceffff479577cf377.webp"
   }
  ]
 }

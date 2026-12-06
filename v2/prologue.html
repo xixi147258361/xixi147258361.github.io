@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" href="data:,">
+<title>Birthday Quest 🎬</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; background:#050510; overflow:hidden; font-family:"Microsoft YaHei",sans-serif; }
+  #wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  video { width:100%; height:100%; object-fit:contain; background:#000; outline:none; }
+  /* 加载遮罩 */
+  #veil { position:fixed; inset:0; background:#050510; display:flex; flex-direction:column;
+          align-items:center; justify-content:center; gap:18px; z-index:5; transition:opacity .6s; }
+  #veil.hide { opacity:0; pointer-events:none; }
+  .film { font-size:52px; animation:spin 2.4s linear infinite; }
+  @keyframes spin { to { transform:rotateY(360deg); } }
+  #veil p { color:#b9a7d0; font-size:15px; letter-spacing:3px; }
+  /* 跳过按钮：常驻右下角，点击直接进游戏 */
+  #skip { position:fixed; right:18px; bottom:18px; z-index:9;
+          padding:10px 26px; border-radius:22px; border:1px solid rgba(255,180,220,.5);
+          background:rgba(20,10,40,.55); color:#ffd1e8; font-size:15px; letter-spacing:2px;
+          cursor:pointer; backdrop-filter:blur(4px); }
+  #skip:active { transform:scale(.96); }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <video id="q" src="quest.mp4" playsinline autoplay preload="auto"></video>
+</div>
+<div id="veil"><div class="film">🎬</div><p>冒险预告片加载中…</p></div>
+<button id="skip">跳过 ▶|</button>
+<script>
+  // ★ 背景音乐线延续（与全站同曲）：更轻，主声音给视频旁白
+  const bgmEl = new Audio('../pro/bgm.mp3');
+  bgmEl.loop = true; bgmEl.volume = 0.10; bgmEl.preload = 'auto';
+  let musicOn = true;
+  try { musicOn = localStorage.getItem('ofm_music') !== 'off'; } catch (e) {}
+  if (musicOn) {
+    const tryPlay = () => bgmEl.play().catch(() => {});
+    tryPlay();
+    document.addEventListener('pointerdown', tryPlay, { once: true });
+  }
+
+  const v = document.getElementById('q');
+  const veil = document.getElementById('veil');
+  // 首帧就绪即撤遮罩
+  v.addEventListener('loadeddata', () => veil.classList.add('hide'));
+  v.addEventListener('error', () => {
+    veil.querySelector('p').textContent = '视频加载失败，直接带你进游戏…';
+    setTimeout(goGame, 1800);
+  });
+  function goGame() { location.href = 'game.html?c=' + Date.now(); }
+  // 播完自动进游戏
+  v.addEventListener('ended', goGame);
+  // 跳过
+  document.getElementById('skip').addEventListener('click', goGame);
+  // 自动播放兜底：若被拦截，点一下页面任意处即播
+  document.addEventListener('click', function once() {
+    v.play().catch(() => {});
+    document.removeEventListener('click', once);
+  });
+  // 静音兜底：10 秒还没出声（被策略拦截）就静音继续放，避免卡黑屏
+  setTimeout(() => { if (v.paused) { v.muted = true; v.play().catch(() => {}); veil.classList.add('hide'); } }, 10000);
+</script>
+</body>
+</html>

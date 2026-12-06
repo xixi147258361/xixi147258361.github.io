@@ -898,7 +898,7 @@ function bindUI() {
   document.getElementById('envelope').addEventListener('click', function() {
     this.classList.add('open');
     setTimeout(() => {
-      location.href = 'game.html?c=' + Date.now();
+      location.href = 'prologue.html?c=' + Date.now();   // ★ 先看60秒冒险预告片，播完自动进游戏
     }, 900);
   });
 

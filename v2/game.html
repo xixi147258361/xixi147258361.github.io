@@ -505,6 +505,9 @@ if (DEV) {
   document.getElementById('startVeil').classList.remove('show');
   totalHearts = LEVELS.reduce((s, L) => s + L.hearts.length, 0);
   loadLevel(0); requestAnimationFrame(loop);
+} else {
+  // ★ 正常入口：显示开始界面，等点击"开始冒险"再启动主循环
+  document.getElementById('startVeil').classList.add('show');
 }
 
 window.__game = {

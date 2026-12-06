@@ -1361,15 +1361,17 @@ function presentMemory(item) {
     fitMediaToStage(vidEl, 0, 0);
     const seq = ++vidSeq;
     vidEl.loop = true; vidEl.currentTime = 0;
-    cap.textContent = '🎬 ' + baseName(item.url) + ' · 加载中…';
+    // ★ 先用首帧封面垫底（几十KB秒出），视频流式加载好再无缝接上播放
+    if (item.thumb) vidEl.poster = item.thumb; else vidEl.removeAttribute('poster');
+    cap.textContent = '🎬 ' + baseName(item.url);
     vidEl.onloadedmetadata = () => {
       if (seq !== vidSeq || !memoryOpen) return;
       fitMediaToStage(vidEl, vidEl.videoWidth, vidEl.videoHeight);
       vidEl.currentTime = 0;
       vidEl.play().catch(() => {});
-      cap.textContent = '🎬 ' + baseName(item.url);
     };
     vidEl.onerror = () => { if (seq === vidSeq) cap.textContent = '⚠️ 视频加载失败：' + baseName(item.url); };
+    vidEl.preload = 'auto';
     vidEl.src = item.url; vidEl.load();
   } else {
     vidSeq++;
@@ -1377,19 +1379,21 @@ function presentMemory(item) {
     vidEl.pause(); vidEl.removeAttribute('src'); vidEl.load();
     vidEl.style.display = 'none';
     imgEl.style.display = 'block';
-    // ★ 先用几十KB缩略图的真实尺寸把框定好（同比例），中图到位只是"变清晰"而非"变大"
+    imgEl.style.opacity = '0';   // ★ 每次先隐藏大图，等加载好再淡入
+    // ★ 渐进显示：缩略图背景先撑住框（已缓存，瞬间可见），WebP 大图到位后淡入替换
+    const revealBig = () => { imgEl.style.opacity = '1'; };
     const showMid = (w, h) => {
       if (w && h) fitMediaToStage(imgEl, w, h); else fitMediaToStage(imgEl, 0, 0);
       imgEl.style.background = item.thumb
         ? `#0a0a18 url(${item.thumb}) center/cover no-repeat` : '#0a0a18';
       imgEl.onload = () => {
-        imgEl.style.background = '#0a0a18';
         fitMediaToStage(imgEl, imgEl.naturalWidth, imgEl.naturalHeight);
+        revealBig();
       };
       imgEl.src = item.url;
       if (imgEl.complete && imgEl.naturalWidth) {
-        imgEl.style.background = '#0a0a18';
         fitMediaToStage(imgEl, imgEl.naturalWidth, imgEl.naturalHeight);
+        revealBig();
       }
     };
     if (item.thumb) {

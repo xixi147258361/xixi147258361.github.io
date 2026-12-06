@@ -21,10 +21,7 @@ let wishes3D = [];
 const AURORA_ENABLED = false;    // G2 极光天幕：停用
 const LIGHTCONE_ENABLED = false; // G1 体积光锥：停用
 
-// v2 电影化序幕：0单星→1星云爆发→2螺旋汇聚→3蛋糕成形
-let prologuePhase = -1, prologueT = 0;
-let heroStar = null, nebulaPts = null, nebulaData = [];
-let glowPool = [], groundGlow = null;
+
 
 // 交互控制（拖动平滑跟随）
 let isDragging = false, prevX = 0, prevY = 0, downX = 0, downY = 0;
@@ -122,11 +119,8 @@ function init() {
   document.getElementById('scene-container').appendChild(renderer.domElement);
 
   buildStarfield();
-  buildHeroStar();           // v2 序幕①：孤星
-  buildNebula();             // v2 序幕②：星云粒子池
   buildParticleCake();
   buildCandlesAndFlames();
-  buildGroundGlow();         // v2 蛋糕地面光池倒影
   buildLightCone();          // G1（开关停用中）
   buildFireworksPool();
   setupComposer();
@@ -142,7 +136,7 @@ function setupComposer() {
     composer = new THREE.EffectComposer(renderer);
     composer.addPass(new THREE.RenderPass(scene, camera));
     bloomPass = new THREE.UnrealBloomPass(
-      new THREE.Vector2(innerWidth, innerHeight), 1.05, 0.75, 0.28);   // v2: 辉光更浓更柔
+      new THREE.Vector2(innerWidth, innerHeight), 0.85, 0.6, 0.32);
     composer.addPass(bloomPass);
   } catch (e) { console.warn('Bloom 不可用，回退普通渲染', e); composer = null; }
 }
@@ -736,7 +730,8 @@ function updateCompliments() {
 // UI 绑定
 // ============================================================
 function bindUI() {
-  initGate();
+  const resumed = autoResumeIfNeeded();
+  if (!resumed) initGate();
 
   // 开场信封
   const intro = document.getElementById('intro');
@@ -757,9 +752,7 @@ function bindUI() {
       intro.classList.add('fade');
       document.getElementById('title').classList.add('show');
       document.getElementById('subtitle').classList.add('show');
-      setTimeout(() => intro.style.display = 'none', 1300);
-      startMusic();          // 用户手势触发，可自动播放
-      revealCake();
+      location.href = 'prologue.html';
     }, 900);
   });
 
@@ -839,123 +832,31 @@ function bindUI() {
 }
 
 // 粒子凝聚动画（重置计时器，让错峰螺旋汇聚从头开始）
-// ★ v3 重写时此函数被误删，信封点击调用它直接抛错 → 蛋糕永远不出现
-function revealCake() { startPrologue(); }
+function revealCake() { revealing = true; revealTime = 0; }
 
-// ---------- v2 电影化序幕 ----------
-function buildHeroStar() {
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: makeStarTexture(), color: 0xfff2d8, transparent: true, opacity: 0,
-    blending: THREE.AdditiveBlending, depthWrite: false,
-  }));
-  sp.scale.set(4, 4, 1);
-  sp.position.set(6, 16, 0);
-  sp.visible = false;
-  scene.add(sp);
-  heroStar = sp;
-}
-
-function buildNebula() {
-  const n = 2600;
-  const geo = new THREE.BufferGeometry();
-  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
-  const tc = new THREE.Color();
-  nebulaData = [];
-  for (let i = 0; i < n; i++) {
-    pos[i*3] = 6; pos[i*3+1] = 16; pos[i*3+2] = 0;
-    tc.setHSL(0.86 + Math.random()*0.12, 0.75, 0.6 + Math.random()*0.3);
-    col[i*3]=tc.r; col[i*3+1]=tc.g; col[i*3+2]=tc.b;
-    nebulaData.push({ ang: Math.random()*Math.PI*2, rad: 0, spd: 0.6 + Math.random()*1.6,
-                     life: 99, maxLife: 1.6 + Math.random()*1.4, x: 6, y: 16, z: 0 });
-  }
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  nebulaPts = new THREE.Points(geo, new THREE.PointsMaterial({
-    size: 0.5, vertexColors: true, transparent: true, opacity: 0.95,
-    blending: THREE.AdditiveBlending, depthWrite: false, map: makeCircleTexture(),
-  }));
-  nebulaPts.visible = false;
-  scene.add(nebulaPts);
-}
-
-function buildGroundGlow() {
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: makeCircleTexture(), color: 0xc8a8ff, transparent: true, opacity: 0,
-    blending: THREE.AdditiveBlending, depthWrite: false,
-  }));
-  sp.scale.set(34, 8, 1);
-  sp.position.set(0, -1.2, 0);
-  scene.add(sp);
-  groundGlow = sp;
-}
-
-function startPrologue() {
-  prologuePhase = 0; prologueT = 0;
-  if (heroStar) { heroStar.visible = true; heroStar.material.opacity = 0; }
-  cakeGroup.visible = false;
-  flameGroup.visible = false;
-  candlesVisible = false; candleFade = 0;
-}
-
-function updatePrologue(dt) {
-  if (prologuePhase < 0) return;
-  prologueT += dt;
-  if (prologuePhase === 0) {
-    const t = Math.min(1, prologueT / 1.6);
-    const breathe = 1 + Math.sin(prologueT * 5) * 0.08;
-    heroStar.material.opacity = t;
-    heroStar.scale.set(4 * t * breathe, 4 * t * breathe, 1);
-    if (prologueT > 2.2) {
-      prologuePhase = 1; prologueT = 0;
-      nebulaPts.material.opacity = 0.95;
-      nebulaPts.visible = true;
-      let k = 0;
-      for (const d of nebulaData) {
-        d.life = 0; d.rad = 0;
-        d.x = heroStar.position.x + (Math.random()-0.5)*1.2;
-        d.y = heroStar.position.y + (Math.random()-0.5)*1.2;
-        d.z = (Math.random()-0.5)*8;
-      }
-      heroStar.material.opacity = 0; heroStar.visible = false;
-    }
-  } else if (prologuePhase === 1) {
-    const arr = nebulaPts.geometry.attributes.position.array;
-    for (let i = 0; i < nebulaData.length; i++) {
-      const d = nebulaData[i];
-      d.life += dt;
-      if (d.life > d.maxLife) continue;
-      d.rad += d.spd * dt * 7;
-      d.ang += dt * (1.4 - Math.min(1, d.rad/26));
-      arr[i*3]   = d.x + Math.cos(d.ang) * d.rad;
-      arr[i*3+1] = d.y + Math.sin(d.ang) * d.rad * 0.55;
-      arr[i*3+2] = d.z + Math.sin(d.ang * 2.3) * d.rad * 0.18;
-    }
-    nebulaPts.geometry.attributes.position.needsUpdate = true;
-    if (prologueT > 2.6) {
-      prologuePhase = 2; prologueT = 0;
-      handoffToAssembly();
-    }
-  } else if (prologuePhase === 2) {
-    nebulaPts.material.opacity = Math.max(0, 0.9 - prologueT * 0.8);
-    if (prologueT > 1.1) {
-      nebulaPts.visible = false;
-      prologuePhase = -1;
-    }
-  }
-}
-
-function handoffToAssembly() {
-  const arr = particles.geometry.attributes.position.array;
-  for (let i = 0; i < particleData.length; i++) {
-    const nd = nebulaData[i % nebulaData.length];
-    particleData[i].cx = nd.x + (Math.random()-0.5)*3;
-    particleData[i].cy = nd.y + (Math.random()-0.5)*3;
-    particleData[i].cz = nd.z + (Math.random()-0.5)*3;
-    arr[i*3] = particleData[i].cx; arr[i*3+1] = particleData[i].cy; arr[i*3+2] = particleData[i].cz;
-  }
-  particles.geometry.attributes.position.needsUpdate = true;
-  cakeGroup.visible = true;
-  revealing = true; revealTime = 0;
+// ---------- v2 续场入口：prologue.html 播完后带 ?auto=1 回到本页 ----------
+function autoResumeIfNeeded() {
+  const params = new URLSearchParams(location.search);
+  if (params.get('auto') !== '1') return false;
+  const gate = document.getElementById('gate');
+  const intro = document.getElementById('intro');
+  const fuse = document.getElementById('fuse-scene');
+  if (fuse) fuse.style.display = 'none';
+  if (gate) gate.style.display = 'none';
+  if (intro) intro.style.display = 'none';
+  document.getElementById('title').classList.add('show');
+  document.getElementById('subtitle').classList.add('show');
+  // 导航后无用户手势；且 bindUI 早于 bgm 声明（TDZ），推迟到下一宏任务再试放
+  setTimeout(() => {
+    startMusic();
+    // 若被自动播放策略拦截，首次点击时补放
+    window.addEventListener('pointerdown', function once() {
+      if (!musicPlaying) startMusic();
+      window.removeEventListener('pointerdown', once);
+    });
+  }, 0);
+  revealCake();
+  return true;
 }
 
 function updateHintByStage() {
@@ -979,7 +880,6 @@ function blowOutCandles() {
   document.getElementById('blow-tip').classList.remove('show');
   flames.forEach(f => { f.outer.visible = false; f.inner.visible = false; });
   if (lightCone) lightCone.visible = false;
-  if (groundGlow) groundGlow.userData.dim = true;   // 光池随后由呼吸公式自动压暗
   const wishInput = document.getElementById('wish-input');
   let w = wishInput && wishInput.value.trim();
   if (!w) { try { w = localStorage.getItem('bd_wish') || ''; } catch(e) { w=''; } }
@@ -1680,8 +1580,6 @@ function animate() {
   lastFrameT = t;
   updateBeatLevel();
 
-  updatePrologue(dt);
-
   // 粒子凝聚成型（v2原逻辑：错峰螺旋汇聚）
   if (particles && revealing) {
     revealTime += dt;
@@ -1718,18 +1616,9 @@ function animate() {
     cakeGroup.rotation.x = rotX * 0.3;
     if (cakeSettlePulse > 0) {
       cakeSettlePulse = Math.max(0, cakeSettlePulse - dt * 1.6);
-      const s = 1 + Math.sin(cakeSettlePulse * Math.PI) * 0.09;   // v2: 落位弹性更强
+      const s = 1 + Math.sin(cakeSettlePulse * Math.PI) * 0.05;
       cakeGroup.scale.set(s, s, s);
-    } else {
-      const br = 1 + Math.sin(t * 1.4) * 0.012;                  // v2: 常态微呼吸
-      cakeGroup.scale.set(br, br, br);
-    }
-    if (groundGlow) {                                            // v2: 地面光池
-      const want = cakeRevealed ? (candlesLit ? 0.34 : 0.12) : 0;
-      groundGlow.material.opacity += (want * (1 + beatLevel * 0.5) - groundGlow.material.opacity) * 0.05;
-      const gs = 34 + Math.sin(t * 1.1) * 1.6;
-      groundGlow.scale.set(gs, gs * 0.24, 1);
-    }
+    } else cakeGroup.scale.set(1, 1, 1);
   }
 
   // T2 蓄力进度
